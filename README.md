@@ -1,7 +1,7 @@
 # 🏁 TRACK1: Real-Time Multiplayer Music Quiz
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)](#)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](#)
 [![SignalR](https://img.shields.io/badge/SignalR-Real--time-orange?logo=signalr&logoColor=white)](#)
 [![Vanilla JS](https://img.shields.io/badge/Frontend-Vanilla_JS-F7DF1E?logo=javascript&logoColor=black)](#)
 
@@ -46,7 +46,7 @@ Unexpected disconnections (closing tabs/network drops) can lead to stale game st
 * **The Fix:** Custom `OnDisconnectedAsync` logic performs atomic cleanup, reassigns "Host" privileges instantly, and prevents game-breaking deadlocks by recalculating active player requirements.
 
 ### 🛠️ Tech Stack
-* **Backend:** C#, ASP.NET Core 8.0, SignalR.
+* **Backend:** C#, ASP.NET Core 10.0, SignalR.
 * **Frontend:** HTML5, Modern CSS (Neon Arcade Theme), Vanilla JavaScript.
 * **Data Source:** iTunes Search API (Audio previews & Covers).
 
@@ -72,12 +72,12 @@ Aniden kopan bağlantıların oyunu dondurmasını engellemek için `OnDisconnec
 ## 🚀 Setup / Kurulum
 
 ### Prerequisites / Gereksinimler
-* [.NET 8.0 SDK](https://dotnet.microsoft.com/download) or later. / veya daha yenisi.
+* [.NET 10.0 SDK](https://dotnet.microsoft.com/download) or later. / veya daha yenisi.
 
 ### Step-by-Step / Adım Adım
 
 **1. Clone the repository / Repoyu indirin:**
-    ```git clone github.com/yigitdonmez/TRACK1.git```
+    ```git clone https://github.com/yigitdonmez/TRACK1.git```
 
 **2. Go to project folder / Proje klasörüne girin:**
     ```cd TRACK1```
@@ -85,7 +85,7 @@ Aniden kopan bağlantıların oyunu dondurmasını engellemek için `OnDisconnec
 **3. Restore & Run / Çalıştırın:**
     ```dotnet run```
 
-**D. Play / Oynayın:**
+**4. Play / Oynayın:**
 Open your browser and go to localhost address seen on your terminal. You can test this by opening two tabs side-by-side to invite your friends. / Tarayıcınızı açın ve terminalinizde görünen localhost adresine gidin. Arkadaşlarınızı davet etmek için yan yana iki sekme açarak test edebilirsiniz.
 
 ---

@@ -1,6 +1,7 @@
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSignalR();
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ITunesService>();
 
 builder.Services.AddCors(options => {

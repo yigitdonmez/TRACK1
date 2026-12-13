@@ -115,7 +115,7 @@
 
             <div id="createScreen" class="section">
                 <h3 data-i18n="create_title">Oda Kur</h3>
-                <input type="text" id="createNameInput" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu Adınız..." style="width: 70%;"><br>
+                <input type="text" id="createNameInput" maxlength="20" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu Adınız..." style="width: 70%;"><br>
                 <button class="btn" onclick="odaKur()" data-i18n="btn_create_lobby">Kur ve Lobiye Geç</button><br>
                 <button class="btn btn-outline" style="margin-top:15px; border-color:#555; color:#b3b3b3;" onclick="showScreen('welcomeScreen')" data-i18n="btn_back">Geri</button>
             </div>
@@ -123,7 +123,7 @@
             <div id="joinScreen" class="section">
                 <h3 data-i18n="join_title">Odaya Katıl</h3>
                 <input type="text" id="joinRoomInput" data-i18n-placeholder="placeholder_roomcode" placeholder="Oda Kodu (örn: A7X9P)" style="width: 70%; text-transform: uppercase;"><br>
-                <input type="text" id="joinNameInput" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu Adınız..." style="width: 70%;"><br>
+                <input type="text" id="joinNameInput" maxlength="20" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu Adınız..." style="width: 70%;"><br>
                 <button class="btn" onclick="odayaKatil()" data-i18n="btn_connect">Bağlan</button><br>
                 <button class="btn btn-outline" style="margin-top:15px; border-color:#555; color:#b3b3b3;" onclick="showScreen('welcomeScreen')" data-i18n="btn_back">Geri</button>
             </div>
@@ -144,7 +144,7 @@
                     <div class="mode-slider"></div>
                 </div>
                 
-                <input type="text" id="valueInput" data-i18n-placeholder="placeholder_artist" placeholder="Sanatçı adı (örn: Motive)">
+                <input type="text" id="valueInput" maxlength="50" data-i18n-placeholder="placeholder_artist" placeholder="Sanatçı adı (örn: Motive)">
                 <button class="btn btn-outline" style="display:block; margin: 0 auto 15px auto;" onclick="kategoriOner()" data-i18n="btn_suggest">Kategori Öner</button>
                 
                 <button id="hostStartBtn" class="btn" style="background-color: #f57c00; width: 100%; display:none; padding: 15px; font-size: 18px;" onclick="oyunuBaslat()" data-i18n="btn_start_game">🎮 Oyunu Başlat</button>
@@ -231,7 +231,14 @@
                 "msg_wrong_guess": "yanlış bildi!",
                 "msg_fast_bonus": "(Hızlı Cevap!)",
                 "err_not_enough_tracks": "⚠️ HATA: '{0}' için depoda {1} şarkı var. (En az {2} şarkı lazım). Lütfen daha geniş bir kategori önerin!",
-                "msg_suggested": "yeni bir kategori önerdi."
+                "msg_suggested": "yeni bir kategori önerdi.",
+                "msg_guessed": "doğru bildi!",
+                "msg_no_songs": "Bu kategoride çalınacak şarkı kalmadı (veya müzik servisine ulaşılamadı). Lobiye dönülüyor...",
+                "err_service_unavailable": "Müzik servisine şu an ulaşılamıyor, biraz sonra tekrar deneyin.",
+                "lbl_seconds": "saniye",
+                "msg_reconnecting": "Bağlantı koptu, yeniden bağlanılıyor...",
+                "msg_reconnected": "Yeniden bağlanıldı, odaya tekrar katılınıyor...",
+                "msg_connection_lost": "Sunucuyla bağlantı kesildi. Sayfayı yenileyin."
             },
             "en": {
                 "title_main": "TRACK1",
@@ -284,7 +291,14 @@
                 "msg_wrong_guess": "guessed wrong!",
                 "msg_fast_bonus": "(Fast Bonus!)",
                 "err_not_enough_tracks": "⚠️ ERROR: Found {1} songs for '{0}'. (Need at least {2}). Please suggest a broader category!",
-                "msg_suggested": "suggested a new category."
+                "msg_suggested": "suggested a new category.",
+                "msg_guessed": "guessed correctly!",
+                "msg_no_songs": "No more songs left in this category (or the music service is unreachable). Returning to lobby...",
+                "err_service_unavailable": "The music service is unreachable right now, please try again shortly.",
+                "lbl_seconds": "seconds",
+                "msg_reconnecting": "Connection lost, reconnecting...",
+                "msg_reconnected": "Reconnected, rejoining the room...",
+                "msg_connection_lost": "Disconnected from the server. Please refresh the page."
             }
         };
 
@@ -317,10 +331,12 @@
         const mainWrapper = document.getElementById("mainWrapper");
         
         let currentRoomCode = "";
+        let myPlayerName = "";
         let isCodeVisible = false;
         let timerInterval = null;
         let secondsElapsed = 0;
         let isVictoryScreenActive = false;
+        let pendingResetTimeout = null;
 
         window.onload = () => {
             setLanguage(currentLanguage);
@@ -366,30 +382,43 @@
         }
 
         function odaKur() {
-            const name = document.getElementById("createNameInput").value;
+            const name = document.getElementById("createNameInput").value.trim();
             if(!name) return showInfo(translations[currentLanguage]["msg_enter_name"], true);
             connection.invoke("CreateRoom", name).catch(console.error);
         }
 
         function odayaKatil() {
-            const name = document.getElementById("joinNameInput").value;
-            const roomCode = document.getElementById("joinRoomInput").value;
+            const name = document.getElementById("joinNameInput").value.trim();
+            const roomCode = document.getElementById("joinRoomInput").value.trim();
             if(!name || !roomCode) return showInfo(translations[currentLanguage]["msg_enter_name_code"], true);
             connection.invoke("JoinRoom", roomCode, name).catch(console.error);
         }
 
-        connection.on("RoomJoined", (roomCode, isHost) => {
+        // Oyun ekranındaki sayaç, müzik ve yan paneli sıfırlar (lobiye dönüş / yeniden bağlanma)
+        function resetGameUi() {
+            clearTimeout(pendingResetTimeout);
+            pendingResetTimeout = null;
+            clearInterval(timerInterval);
+            timerInterval = null;
+            document.getElementById("muzikCalar").pause();
+            document.getElementById("victoryPlayer").pause();
+            document.getElementById("timerDisplay").innerText = "0:00";
+            dynamicBg.style.backgroundImage = "none";
+            document.getElementById("readyStatusText").innerText = "";
+            sidebarMenu.classList.remove("active");
+            mainWrapper.classList.remove("game-active");
+            isVictoryScreenActive = false;
+        }
+
+        connection.on("RoomJoined", (roomCode, isHost, playerName) => {
             currentRoomCode = roomCode;
+            myPlayerName = playerName;
             isCodeVisible = false;
-            document.getElementById("displayRoomCode").innerText = "•••••"; 
+            document.getElementById("displayRoomCode").innerText = "•••••";
             showScreen("lobbyArea");
-            
-            if (isHost) {
-                document.getElementById("hostStartBtn").style.display = "block";
-                showInfo(translations[currentLanguage]["msg_room_created"]);
-            } else {
-                showInfo(translations[currentLanguage]["msg_room_joined"]);
-            }
+
+            document.getElementById("hostStartBtn").style.display = isHost ? "block" : "none";
+            showInfo(translations[currentLanguage][isHost ? "msg_room_created" : "msg_room_joined"]);
         });
 
         connection.on("YouAreNowHost", () => {
@@ -399,13 +428,13 @@
 
         function kategoriOner() {
             const mode = document.querySelector('input[name="gameMode"]:checked').value;
-            let val = document.getElementById("valueInput").value;
+            let val = document.getElementById("valueInput").value.trim();
             if(!val) val = mode === "Artist" ? "Manifest" : "Rap";
-            connection.invoke("SuggestCategory", mode, val);
+            connection.invoke("SuggestCategory", mode, val).catch(console.error);
             document.getElementById("valueInput").value = "";
         }
 
-        function oyunuBaslat() { connection.invoke("StartGameByHost"); }
+        function oyunuBaslat() { connection.invoke("StartGameByHost").catch(console.error); }
 
         connection.on("ProposalCountUpdated", (propCount, totalPlayers) => {
             document.getElementById("readyStatusText").innerText = translations[currentLanguage]["msg_proposals_count"].replace("{0}", propCount);
@@ -431,7 +460,14 @@
                     fireIcon = `<span class="icon-1" style="display:inline-block">🔥</span>`;
                 }
 
-                row.innerHTML = `<div>${fireIcon}${p.name}</div><div class="score">${p.score}</div>`;
+                // Oyuncu adı kullanıcı girdisi: HTML olarak değil düz metin olarak eklenir (XSS)
+                const nameDiv = document.createElement("div");
+                nameDiv.innerHTML = fireIcon;
+                nameDiv.appendChild(document.createTextNode(p.name));
+                const scoreDiv = document.createElement("div");
+                scoreDiv.className = "score";
+                scoreDiv.textContent = p.score;
+                row.append(nameDiv, scoreDiv);
                 listContent.appendChild(row);
             });
         });
@@ -446,7 +482,7 @@
                 b.className = "option-btn";
                 b.innerText = `${opt.mode === "Artist" ? translations[currentLanguage]["lbl_artist"] : translations[currentLanguage]["lbl_genre"]}: ${opt.value}`;
                 b.onclick = () => {
-                    connection.invoke("SubmitVote", opt.value);
+                    connection.invoke("SubmitVote", opt.value).catch(console.error);
                     voteDiv.innerHTML = `<p>${translations[currentLanguage]["msg_vote_received"]}</p>`;
                 };
                 voteDiv.appendChild(b);
@@ -458,6 +494,11 @@
         });
 
         connection.on("GameStarting", (mode, value) => {
+            // Önceki oyundan kalan bekleyen "lobiye dön" zamanlayıcısı yeni oyunu bölmesin
+            clearTimeout(pendingResetTimeout);
+            pendingResetTimeout = null;
+            isVictoryScreenActive = false;
+            document.getElementById("victoryPlayer").pause();
             sidebarMenu.classList.add("active");
             mainWrapper.classList.add("game-active");
             document.getElementById("readyStatusText").innerText = ""; 
@@ -478,7 +519,7 @@
         connection.on("NewQuestionReceived", (question) => {
             showInfo(translations[currentLanguage]["msg_fast_answer"]);
             document.getElementById("muzikCalar").src = question.audioUrl;
-            document.getElementById("muzikCalar").play();
+            document.getElementById("muzikCalar").play().catch(console.error);
             if (question.coverUrl) dynamicBg.style.backgroundImage = `url('${question.coverUrl}')`;
 
             const seceneklerAlani = document.getElementById("seceneklerAlani");
@@ -487,18 +528,10 @@
                 const btn = document.createElement("button");
                 btn.className = "option-btn";
                 btn.innerText = opt;
-                btn.onclick = () => connection.invoke("SubmitAnswer", opt);
+                // Soru kimliği de gönderilir; sunucu eski soruya ait geç tıklamaları yok sayar
+                btn.onclick = () => connection.invoke("SubmitAnswer", question.questionId, opt).catch(console.error);
                 seceneklerAlani.appendChild(btn);
             });
-        });
-
-        // NOT: C#'tan gelen uyarılar (Örn: "Yiğit doğru bildi") hala C# tarafından dil ayarı olmadan gönderiliyorsa, 
-        // burada doğrudan ekrana basılacaktır. İleride C#'ı da olay tabanlı hale getirebilirsin.
-        connection.on("GameInfo", msg => showInfo(msg));
-
-        connection.on("AnswerResult", (isCorrect, msg) => {
-            showInfo(msg, !isCorrect);
-            if(!isCorrect) document.querySelectorAll(".option-btn").forEach(b => b.disabled = true);
         });
 
         connection.on("AllGuessedWrong", () => {
@@ -516,7 +549,7 @@
             
             document.getElementById("winnerNameDisplay").innerText = winner;
             document.getElementById("totalTimeDisplay").innerText = totalTime;
-            document.getElementById("fastestTimeDisplay").innerText = (fastestTimeMs / 1000).toFixed(2) + " saniye";
+            document.getElementById("fastestTimeDisplay").innerText = (fastestTimeMs / 1000).toFixed(2) + " " + translations[currentLanguage]["lbl_seconds"];
             document.getElementById("fastestTrackDisplay").innerText = fastestTrackName;
             
             if (fastestCoverUrl) dynamicBg.style.backgroundImage = `url('${fastestCoverUrl}')`;
@@ -527,7 +560,8 @@
             if (fastestTrackUrl) {
                 const victoryPlayer = document.getElementById("victoryPlayer");
                 victoryPlayer.src = fastestTrackUrl;
-                victoryPlayer.play();
+                victoryPlayer.volume = 1;
+                victoryPlayer.play().catch(console.error);
                 setTimeout(() => {
                     let fadeAudio = setInterval(function () {
                         if (victoryPlayer.volume > 0.1) { victoryPlayer.volume -= 0.1; }
@@ -539,22 +573,17 @@
 
         connection.on("ResetToLobby", () => {
             document.getElementById("muzikCalar").pause();
-            
+            // Oyun "şarkı kalmadı" ile bittiyse de sayaç dursun
+            clearInterval(timerInterval);
+
             const doReset = () => {
-                document.getElementById("victoryPlayer").pause();
-                document.getElementById("timerDisplay").innerText = "0:00";
-                dynamicBg.style.backgroundImage = "none"; 
-                document.getElementById("readyStatusText").innerText = "";
+                resetGameUi();
                 showScreen("lobbyArea");
                 infoBox.style.display = "none";
-                isVictoryScreenActive = false;
             };
 
-            if (isVictoryScreenActive) {
-                setTimeout(doReset, 12000); 
-            } else {
-                setTimeout(doReset, 2000);
-            }
+            clearTimeout(pendingResetTimeout);
+            pendingResetTimeout = setTimeout(doReset, isVictoryScreenActive ? 12000 : 2000);
         });
 
         connection.on("PlayerJoinedEvent", (playerName) => {
@@ -585,15 +614,41 @@
             showInfo(translations[currentLanguage]["msg_no_songs"], true);
         });
 
-        // Artık AnswerResult doğrudan sözlük anahtarını (msgKey) alıyor!
+        // AnswerResult sözlük anahtarını (msgKey) alır
         connection.on("AnswerResult", (isCorrect, msgKey) => {
             // Sözlükte varsa çevirisini kullan, yoksa direkt bas
-            const finalMsg = translations[currentLanguage][msgKey] || msgKey; 
+            const finalMsg = translations[currentLanguage][msgKey] || msgKey;
             showInfo(finalMsg, !isCorrect);
-            if(!isCorrect) document.querySelectorAll(".option-btn").forEach(b => b.disabled = true);
+            // Yalnızca yanlış cevapta şıklar kilitlenir (oda/isim hataları oylama butonlarını kilitlemesin)
+            if(msgKey === "err_wrong_answer") document.querySelectorAll("#seceneklerAlani .option-btn").forEach(b => b.disabled = true);
         });
 
-        connection.start().catch(console.error);
+        // Yeniden bağlanınca sunucu bizi yeni bir bağlantı olarak görür ve eski oyuncu kaydı silinmiş olur.
+        // Bu yüzden arayüzü sıfırlayıp aynı odaya aynı isimle tekrar katılmayı deniyoruz.
+        connection.onreconnecting(() => {
+            showInfo(translations[currentLanguage]["msg_reconnecting"], true);
+        });
+
+        connection.onreconnected(() => {
+            if (!currentRoomCode || !myPlayerName) return;
+            const roomCode = currentRoomCode;
+            currentRoomCode = "";
+            resetGameUi();
+            document.getElementById("joinRoomInput").value = roomCode;
+            document.getElementById("joinNameInput").value = myPlayerName;
+            showScreen("joinScreen");
+            showInfo(translations[currentLanguage]["msg_reconnected"], true);
+            connection.invoke("JoinRoom", roomCode, myPlayerName).catch(console.error);
+        });
+
+        connection.onclose(() => {
+            showInfo(translations[currentLanguage]["msg_connection_lost"], true);
+        });
+
+        connection.start().catch(err => {
+            console.error(err);
+            showInfo(translations[currentLanguage]["msg_connection_lost"], true);
+        });
     </script>
 </body>
 </html>
