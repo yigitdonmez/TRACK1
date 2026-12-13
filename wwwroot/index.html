@@ -2,303 +2,716 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TRACK1</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background-color: #191414; color: white; display: flex; justify-content: center; padding-top: 40px; margin: 0; min-height: 100vh; overflow-x: hidden;}
-        
-        #dynamic-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-size: cover; background-position: center; filter: blur(20px) brightness(0.3); z-index: -1; transition: background-image 1s ease-in-out; }
+        /* ---------- Tokenlar ---------- */
+        :root {
+            --ink: #191414;        /* zemin */
+            --groove: #231d1d;     /* yüzeyler */
+            --glass: rgba(25, 20, 20, 0.74);
+            --line: rgba(245, 243, 242, 0.10);
+            --paper: #f5f3f2;      /* metin */
+            --mute: #a9a1a1;
+            --dim: #6d6565;
+            --green: #1ed760;      /* doğru, ana eylem, şarkı ilerlemesi */
+            --green-hi: #3be477;
+            --orange: #f57c00;     /* host, oylama, hız bonusu */
+            --red: #e22134;        /* yanlış */
+            --fire1: #ff4500; --fire2: #ff0000; --fire3: #00c8ff;
 
-        .main-wrapper { display: flex; width: 100%; max-width: 950px; padding: 0 20px; z-index: 1; justify-content: center; align-items: flex-start; gap: 0; transition: gap 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
-        .main-wrapper.game-active { gap: 20px; } 
-        
-        .sidebar { width: 0; padding: 0; opacity: 0; overflow: hidden; transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1); background-color: rgba(30, 30, 30, 0.7); backdrop-filter: blur(10px); border-radius: 15px; box-shadow: 0px 10px 30px rgba(0,0,0,0.8); }
-        .sidebar.active { width: 280px; padding: 20px; opacity: 1; }
+            --wide: 125%;          /* Archivo genişlik ekseni: geniş kesim */
+            --ease: cubic-bezier(0.4, 0, 0.2, 1);
+            --r: 12px;
+        }
 
-        .game-panel { flex-grow: 1; max-width: 600px; text-align: center; position: relative; background-color: rgba(30, 30, 30, 0.7); backdrop-filter: blur(10px); padding: 30px; border-radius: 15px; box-shadow: 0px 10px 30px rgba(0,0,0,0.8); transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        @property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
+        @property --bonus { syntax: '<number>'; inherits: true; initial-value: 0; }
 
-        .sidebar h3 { color: #1ed760; margin-top: 0; text-align: center; border-bottom: 2px solid rgba(255,255,255,0.1); padding-bottom: 10px; }
-        
-        .player-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; margin-bottom: 8px; background: rgba(51, 51, 51, 0.8); border-radius: 8px; font-weight: bold; transition: transform 0.2s; white-space: nowrap; }
-        .player-row .score { color: #1ed760; background: #191414; padding: 4px 10px; border-radius: 12px; font-size: 14px; font-weight: bold;}
-        
+        *, *::before, *::after { box-sizing: border-box; }
+        html { color-scheme: dark; }
+        body {
+            margin: 0; min-height: 100vh; overflow-x: hidden;
+            font-family: 'Archivo', system-ui, sans-serif; font-size: 16px; line-height: 1.5;
+            background: var(--ink); color: var(--paper);
+            -webkit-font-smoothing: antialiased;
+        }
+        button, input { font: inherit; color: inherit; }
+        :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+
+        /* Şarkının kapağı: bulanık arka plan (korundu) */
+        #dynamic-bg {
+            position: fixed; inset: 0; z-index: -2;
+            background-size: cover; background-position: center;
+            filter: blur(28px) brightness(0.34) saturate(1.25);
+            transform: scale(1.12);
+            transition: background-image 1s ease-in-out;
+        }
+        body::before {
+            content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background: radial-gradient(120% 90% at 50% 35%, transparent 40%, rgba(25, 20, 20, 0.85) 100%);
+        }
+
+        /* ---------- Üst bar ---------- */
+        .topbar {
+            display: flex; justify-content: space-between; align-items: center;
+            max-width: 1080px; margin: 0 auto; padding: 22px 24px 0;
+        }
+        .brand { font-stretch: var(--wide); font-weight: 900; font-size: 18px; letter-spacing: -0.01em; }
+        body[data-screen="welcomeScreen"] .brand { visibility: hidden; }
+
+        .lang-selector { display: flex; background: rgba(25, 20, 20, 0.7); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+        .lang-btn { background: none; border: 0; color: var(--mute); padding: 4px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 600; }
+        .lang-btn.active { background: var(--paper); color: var(--ink); }
+
+        /* ---------- Ana yerleşim ---------- */
+        .main-wrapper {
+            display: flex; justify-content: center; align-items: flex-start;
+            max-width: 1080px; margin: 0 auto; padding: 28px 24px 48px;
+        }
+
+        /* Sıralama kulesi: lobide, oylamada ve oyunda görünür */
+        .sidebar {
+            width: 0; opacity: 0; overflow: hidden; flex-shrink: 0; margin-right: 0;
+            transition: width 0.6s var(--ease), opacity 0.4s var(--ease), margin 0.6s var(--ease);
+        }
+        .sidebar.active,
+        body[data-screen="lobbyArea"] .sidebar,
+        body[data-screen="votingArea"] .sidebar { width: 272px; opacity: 1; margin-right: 24px; }
+        .sidebar-inner { width: 272px; }
+
+        .sidebar h3 {
+            margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--mute);
+            display: flex; justify-content: space-between;
+        }
+        #playerListContent { display: flex; flex-direction: column; gap: 4px; }
+
+        .player-row {
+            display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px;
+            padding: 10px 12px 10px 0; border-radius: 10px;
+            background: rgba(46, 38, 38, 0.72); backdrop-filter: blur(12px);
+            border: 1px solid transparent; white-space: nowrap;
+        }
+        .player-row .pos {
+            text-align: center; font-stretch: var(--wide); font-weight: 800; font-size: 14px; color: var(--mute);
+            font-variant-numeric: tabular-nums; border-right: 1px solid var(--line); line-height: 1.6;
+        }
+        .player-row:first-child .pos { color: var(--green); }
+        .player-row.fire-1 .pos, .player-row.fire-2 .pos, .player-row.fire-3 .pos { color: var(--paper); border-right-color: rgba(245, 243, 242, 0.25); }
+        .player-row .pname { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+        .player-row .score {
+            font-stretch: var(--wide); font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; color: var(--paper);
+        }
+        .empty-list { color: var(--mute); font-size: 14px; }
+        #readyStatusText { margin: 14px 0 0; font-size: 14px; color: var(--green); }
+
         .flash-green { animation: flashG 0.6s ease-out; }
         .flash-red { animation: flashR 0.6s ease-out; }
-        @keyframes flashG { 0% { background-color: #1ed760; transform: scale(1.05); color: #191414; } 100% { background-color: rgba(51, 51, 51, 0.8); transform: scale(1); } }
-        @keyframes flashR { 0% { background-color: #e22134; transform: scale(1.05); } 100% { background-color: rgba(51, 51, 51, 0.8); transform: scale(1); } }
+        @keyframes flashG { 0% { background-color: var(--green); color: var(--ink); transform: translateX(6px); } 100% { background-color: rgba(46, 38, 38, 0.72); transform: none; } }
+        @keyframes flashR { 0% { background-color: var(--red); transform: translateX(-6px); } 100% { background-color: rgba(46, 38, 38, 0.72); transform: none; } }
 
-        .fire-1 { background: linear-gradient(90deg, rgba(255, 69, 0, 0.7) 0%, rgba(51, 51, 51, 0.9) 100%) !important; border: 1px solid #ff4500; animation: pulseFire1 1.5s infinite alternate; }
+        /* Alev serileri (korundu) */
+        .fire-1 { background: linear-gradient(90deg, rgba(255, 69, 0, 0.7) 0%, rgba(35, 29, 29, 0.9) 100%) !important; border-color: var(--fire1); animation: pulseFire1 1.5s infinite alternate; }
         @keyframes pulseFire1 { 0% { box-shadow: 0 0 10px rgba(255, 69, 0, 0.4); } 100% { box-shadow: 0 0 25px rgba(255, 69, 0, 0.8); } }
-        .icon-1 { color: #ff4500; font-size: 18px; margin-right: 5px; animation: burn1 0.8s infinite alternate; }
-        @keyframes burn1 { 0% { transform: scale(1) rotate(-5deg); text-shadow: 0 0 5px #ff4500; } 100% { transform: scale(1.3) rotate(5deg); text-shadow: 0 0 15px #ff4500; } }
+        .icon-1 { display: inline-block; margin-right: 6px; animation: burn1 0.8s infinite alternate; }
+        @keyframes burn1 { 0% { transform: scale(1) rotate(-5deg); } 100% { transform: scale(1.3) rotate(5deg); } }
 
-        .fire-2 { background: linear-gradient(90deg, rgba(255, 0, 0, 0.8) 0%, rgba(51, 51, 51, 0.9) 100%) !important; border: 1px solid #ff0000; animation: pulseFire2 0.8s infinite alternate; }
+        .fire-2 { background: linear-gradient(90deg, rgba(255, 0, 0, 0.8) 0%, rgba(35, 29, 29, 0.9) 100%) !important; border-color: var(--fire2); animation: pulseFire2 0.8s infinite alternate; }
         @keyframes pulseFire2 { 0% { box-shadow: 0 0 15px rgba(255, 0, 0, 0.6); transform: scale(1.02); } 100% { box-shadow: 0 0 35px rgba(255, 0, 0, 1); transform: scale(1); } }
-        .icon-2 { color: #ff0000; font-size: 20px; margin-right: 5px; animation: burn2 0.4s infinite alternate; }
-        @keyframes burn2 { 0% { transform: scale(1.2) rotate(-10deg); text-shadow: 0 0 10px #ff0000;} 100% { transform: scale(1.5) rotate(10deg); text-shadow: 0 0 20px #ff0000; } }
+        .icon-2 { display: inline-block; margin-right: 6px; animation: burn2 0.4s infinite alternate; }
+        @keyframes burn2 { 0% { transform: scale(1.2) rotate(-10deg); } 100% { transform: scale(1.5) rotate(10deg); } }
 
-        .fire-3 { background: linear-gradient(90deg, rgba(0, 200, 255, 0.9) 0%, rgba(51, 51, 51, 0.9) 100%) !important; border: 1px solid #00c8ff; animation: pulseFire3 0.4s infinite alternate; }
+        .fire-3 { background: linear-gradient(90deg, rgba(0, 200, 255, 0.9) 0%, rgba(35, 29, 29, 0.9) 100%) !important; border-color: var(--fire3); animation: pulseFire3 0.4s infinite alternate; }
         @keyframes pulseFire3 { 0% { box-shadow: 0 0 20px rgba(0, 200, 255, 0.8); transform: scale(1.04); } 100% { box-shadow: 0 0 50px rgba(0, 200, 255, 1); transform: scale(1.01); } }
-        .icon-3 { color: #00c8ff; font-size: 22px; margin-right: 5px; animation: burn3 0.2s infinite alternate; }
-        @keyframes burn3 { 0% { transform: scale(1.4) rotate(-15deg) translateY(-2px); text-shadow: 0 0 15px #00c8ff;} 100% { transform: scale(1.7) rotate(15deg) translateY(2px); text-shadow: 0 0 25px #00c8ff; } }
+        .icon-3 { display: inline-block; margin-right: 6px; animation: burn3 0.2s infinite alternate; }
+        @keyframes burn3 { 0% { transform: scale(1.4) rotate(-15deg) translateY(-2px); } 100% { transform: scale(1.7) rotate(15deg) translateY(2px); } }
 
+        /* ---------- Panel ---------- */
+        .game-panel {
+            flex: 1 1 auto; max-width: 620px; min-width: 0; position: relative;
+            background: var(--glass); backdrop-filter: blur(14px);
+            border: 1px solid var(--line); border-radius: 22px;
+            --pad: 36px;
+            padding: 32px var(--pad) 36px;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+        }
+        body[data-screen="welcomeScreen"] .game-panel {
+            max-width: 1032px; background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; padding: 0;
+        }
+        body[data-screen="createScreen"] .game-panel,
+        body[data-screen="joinScreen"] .game-panel { max-width: 460px; }
 
-        h2, h3 { color: #1ed760; margin-top: 0; margin-bottom: 20px; }
-        input[type="text"] { padding: 12px; width: 85%; border-radius: 25px; border: none; margin-bottom: 15px; background-color: rgba(62, 62, 62, 0.8); color: white; outline: none; text-align: center; font-size: 15px; }
-        
-        .btn { padding: 12px 25px; background-color: #1ed760; color: #191414; border: none; border-radius: 25px; cursor: pointer; font-weight: bold; font-size: 15px; transition: 0.3s; margin: 5px; display: inline-block;}
-        .btn:hover { background-color: #1fdf64; transform: scale(1.05); }
-        .btn-outline { background-color: transparent; border: 2px solid #1ed760; color: #1ed760; }
-        .btn-outline:hover { background-color: #1ed760; color: #191414; }
-        .btn:disabled { background-color: #555; border-color: #555; color: #222; cursor: not-allowed; transform: scale(1); }
-
-        .option-btn { width: 100%; display: block; margin-top: 10px; padding: 15px; background-color: rgba(51, 51, 51, 0.8); color: white; border: 2px solid transparent; border-radius: 8px; cursor: pointer; transition: 0.2s; font-size: 15px; }
-        .option-btn:hover { background-color: rgba(68, 68, 68, 0.9); border-color: #1ed760; }
-        .option-btn:disabled { background-color: rgba(34, 34, 34, 0.6); color: #666; cursor: not-allowed; border-color: transparent; }
-
-        .mode-selector { display: flex; position: relative; background-color: rgba(25, 20, 20, 0.8); border-radius: 25px; margin: 20px auto 15px auto; width: 85%; overflow: hidden; box-shadow: inset 0px 2px 5px rgba(0,0,0,0.5); }
-        .mode-selector input[type="radio"] { display: none; }
-        .mode-label { flex: 1; padding: 12px 0; text-align: center; cursor: pointer; z-index: 2; color: #b3b3b3; font-weight: bold; transition: color 0.3s; }
-        .mode-selector input[type="radio"]:checked + .mode-label { color: #191414; }
-        .mode-slider { position: absolute; top: 0; left: 0; height: 100%; width: 50%; background-color: #1ed760; z-index: 1; transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1); border-radius: 25px; }
-        #modeGenre:checked ~ .mode-slider { transform: translateX(100%); }
-
-        #infoBox { background: rgba(62, 62, 62, 0.9); color: #fff; padding: 10px; border-radius: 8px; margin-bottom: 15px; font-style: italic; display: none; }
-        #infoBox.highlight { background: #f57c00; color: white; font-weight: bold; }
-
-        #timerDisplay { font-size: 24px; font-weight: bold; color: #1ed760; background: rgba(25, 20, 20, 0.8); padding: 5px 15px; border-radius: 20px; display: inline-block; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1); }
-        
-        .room-code-box { background: rgba(0,0,0,0.5); padding: 15px; border-radius: 10px; margin: 15px auto; display: inline-block; border: 1px dashed #1ed760; }
-        #victoryArea { padding: 40px 20px; }
-        .victory-stat { font-size: 18px; color: #b3b3b3; margin: 15px 0; background: rgba(0,0,0,0.3); padding: 15px; border-radius: 10px; }
-        .fastest-track-info { color: #f57c00; font-weight: bold; font-size: 20px; margin-top: 5px; }
-
-        audio { margin-top: 15px; width: 100%; outline: none; }
         .section { display: none; }
         .active-section { display: block; }
 
-        /* --- YENİ: Dil Seçici Butonları --- */
-        .lang-selector { position: absolute; top: 15px; right: 20px; z-index: 10; display: flex; gap: 5px; }
-        .lang-btn { background: rgba(30, 30, 30, 0.8); border: 1px solid #555; color: #b3b3b3; padding: 5px 10px; border-radius: 15px; cursor: pointer; font-size: 12px; transition: 0.3s; }
-        .lang-btn.active { background: #1ed760; color: #191414; border-color: #1ed760; font-weight: bold; }
+        h2, h3 { margin: 0; }
+        .screen-title { font-stretch: var(--wide); font-weight: 800; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; margin-bottom: 24px; }
+        .sub-title { font-size: 18px; font-weight: 700; margin: 0 0 12px; }
+        .muted { color: var(--mute); }
+
+        /* Durum şeridi */
+        #infoBox {
+            display: none; margin: 0 0 24px; padding: 10px 14px;
+            border-left: 3px solid var(--mute); border-radius: 0 8px 8px 0;
+            background: rgba(245, 243, 242, 0.05); font-size: 15px;
+        }
+        #infoBox.highlight { border-left-color: var(--orange); background: rgba(245, 124, 0, 0.12); }
+        #infoBox.good { border-left-color: var(--green); background: rgba(30, 215, 96, 0.10); }
+        body[data-screen="welcomeScreen"] #infoBox { max-width: 520px; }
+
+        /* ---------- Butonlar ve alanlar ---------- */
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 13px 22px; border-radius: var(--r); border: 2px solid var(--green);
+            background: var(--green); color: var(--ink); font-weight: 700; font-size: 16px;
+            cursor: pointer; transition: background-color 0.2s, transform 0.15s, color 0.2s;
+        }
+        .btn:hover { background: var(--green-hi); border-color: var(--green-hi); }
+        .btn:active { transform: translateY(1px); }
+        .btn-ghost { background: transparent; color: var(--paper); border-color: rgba(245, 243, 242, 0.35); }
+        .btn-ghost:hover { background: rgba(245, 243, 242, 0.08); border-color: var(--paper); }
+        .btn-small { padding: 7px 12px; font-size: 14px; border-width: 1px; }
+        .btn-back { background: none; border: 0; color: var(--mute); padding: 8px 0; cursor: pointer; font-size: 15px; }
+        .btn-back:hover { color: var(--paper); }
+        .btn:disabled { background: #555; border-color: #555; color: #222; cursor: not-allowed; }
+
+        .field { display: block; margin-bottom: 14px; }
+        .field span { display: block; font-size: 14px; color: var(--mute); margin-bottom: 6px; }
+        input[type="text"] {
+            width: 100%; padding: 13px 14px; border-radius: var(--r);
+            border: 1px solid var(--line); background: rgba(25, 20, 20, 0.8);
+            font-size: 16px; outline: none; transition: border-color 0.2s;
+        }
+        input[type="text"]:focus { border-color: var(--green); }
+        input[type="text"]::placeholder { color: var(--dim); }
+        #joinRoomInput { text-transform: uppercase; font-stretch: var(--wide); font-weight: 700; letter-spacing: 0.14em; }
+        #joinRoomInput::placeholder { text-transform: none; font-stretch: 100%; font-weight: 400; letter-spacing: 0; }
+        .form-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
+
+        /* ---------- Plak ---------- */
+        .disc { --size: 220px; --p: 0; width: var(--size); aspect-ratio: 1; position: relative; flex-shrink: 0; transition: --p 0.25s linear; }
+        .vinyl {
+            position: absolute; inset: 0; border-radius: 50%;
+            background:
+                conic-gradient(from 20deg, transparent 0 30deg, rgba(255, 255, 255, 0.09) 50deg, transparent 70deg 200deg, rgba(255, 255, 255, 0.06) 225deg, transparent 250deg),
+                repeating-radial-gradient(circle, #141010 0 1.5px, #201a1a 1.5px 3px);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+            animation: spin 1.8s linear infinite paused;
+        }
+        .disc.spinning .vinyl { animation-play-state: running; }
+        @keyframes spin { to { transform: rotate(1turn); } }
+        .label {
+            position: absolute; inset: 32%; border-radius: 50%;
+            background: var(--green) center / cover no-repeat; color: var(--ink);
+            display: grid; place-items: center;
+            font-stretch: var(--wide); font-weight: 900; font-size: calc(var(--size) * 0.13); line-height: 1;
+        }
+        .label::after { content: ""; position: absolute; width: 7%; aspect-ratio: 1; border-radius: 50%; background: var(--ink); }
+        .label span { transform: translateY(-14%); }
+
+        /* Şarkı ilerlemesi (yeşil) ve hız bonusu penceresi (turuncu) halkaları */
+        .disc .ring {
+            position: absolute; border-radius: 50%; pointer-events: none;
+            -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+                    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+        }
+        .ring-progress { inset: -12px; background: conic-gradient(var(--green) calc(var(--p) * 1turn), rgba(245, 243, 242, 0.10) 0); }
+        .ring-bonus { inset: -22px; --bonus: 0; background: conic-gradient(var(--orange) calc(var(--bonus) * 1turn), transparent 0); }
+        .disc.bonus-live .ring-bonus { animation: bonusDrain 2.5s linear forwards; }
+        @keyframes bonusDrain { from { --bonus: 1; } to { --bonus: 0; } }
+
+        /* ---------- Karşılama ---------- */
+        .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 48px; min-height: calc(100vh - 170px); padding-bottom: 40px; }
+        .hero-mark { display: inline-block; }
+        .wordmark {
+            margin: 0; font-stretch: var(--wide); font-weight: 900; line-height: 0.88; letter-spacing: -0.035em;
+            font-size: clamp(56px, 8.4vw, 124px);
+        }
+        .playhead { position: relative; height: 3px; margin: 26px 6px 24px 0; background: rgba(245, 243, 242, 0.14); border-radius: 2px; }
+        .playhead span {
+            position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--green); border-radius: 2px;
+            animation: playIn 1.6s 0.2s var(--ease) both;
+        }
+        .playhead span::after { content: ""; position: absolute; right: -6px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 5px rgba(30, 215, 96, 0.2); }
+        @keyframes playIn { from { width: 0; } to { width: 100%; } }
+        .subtitle { font-size: 21px; line-height: 1.4; color: var(--paper); max-width: 26em; margin: 0 0 32px; }
+        .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+        .hero-actions .btn { padding: 16px 28px; font-size: 17px; }
+        .disc-hero { --size: min(340px, 26vw); }
+
+        /* ---------- Lobi ---------- */
+        .room-code-box { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding-bottom: 24px; margin-bottom: 26px; border-bottom: 1px solid var(--line); }
+        .room-code-box .muted { font-size: 14px; display: block; }
+        #displayRoomCode {
+            display: block; font-stretch: var(--wide); font-weight: 900; font-size: 44px; line-height: 1.1;
+            letter-spacing: 0.12em; color: var(--paper); font-variant-numeric: tabular-nums;
+        }
+        .rc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        .mode-selector { display: flex; position: relative; background: rgba(25, 20, 20, 0.8); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 12px; overflow: hidden; }
+        .mode-selector input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+        .mode-label { flex: 1; padding: 11px 0; text-align: center; cursor: pointer; z-index: 2; color: var(--mute); font-weight: 600; transition: color 0.3s; }
+        .mode-selector input[type="radio"]:checked + .mode-label { color: var(--ink); }
+        .mode-selector input[type="radio"]:focus-visible + .mode-label { outline: 2px solid var(--green); outline-offset: -4px; border-radius: 10px; }
+        .mode-slider { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); background: var(--green); z-index: 1; border-radius: 9px; transition: transform 0.3s var(--ease); }
+        #modeGenre:checked ~ .mode-slider { transform: translateX(100%); }
+
+        .suggest-row { display: flex; gap: 8px; }
+        .suggest-row input { flex: 1; }
+        #hostStartBtn { width: 100%; margin-top: 28px; padding: 16px; font-size: 18px; background: var(--orange); border-color: var(--orange); color: var(--ink); }
+        #hostStartBtn:hover { background: #ff8d1a; border-color: #ff8d1a; }
+        .host-wait { margin: 28px 0 0; color: var(--mute); font-size: 15px; }
+        body[data-host="1"] .host-wait { display: none; }
+
+        /* ---------- Oylama ---------- */
+        #votingArea .screen-title { color: var(--orange); margin-bottom: 8px; }
+
+        /* ---------- Oyun ---------- */
+        .game-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+        #gameHeader { margin: 0; font-weight: 600; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #timerDisplay { font-stretch: var(--wide); font-weight: 800; font-size: 24px; font-variant-numeric: tabular-nums; }
+        .deck { position: relative; display: flex; justify-content: center; padding: 40px 0 36px; }
+
+        /* Şıklar: plak arkasındaki parça listesi gibi; numara = klavye kısayolu */
+        .tracklist { border-top: 1px solid var(--line); }
+        .option-btn {
+            display: flex; align-items: baseline; gap: 14px; width: 100%;
+            padding: 14px 10px; margin: 0; text-align: left;
+            background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+            font-size: 17px; font-weight: 500; line-height: 1.35; cursor: pointer;
+            transition: background-color 0.15s, padding-left 0.15s;
+        }
+        .option-btn .key { flex: 0 0 1.4em; font-stretch: var(--wide); font-weight: 800; color: var(--mute); font-variant-numeric: tabular-nums; }
+        .option-btn:hover:not(:disabled), .option-btn:focus-visible { background: rgba(30, 215, 96, 0.08); padding-left: 16px; }
+        .option-btn:hover:not(:disabled) .key, .option-btn:focus-visible .key { color: var(--green); }
+        .option-btn:focus-visible { outline-offset: -2px; }
+        .option-btn:disabled { color: var(--dim); cursor: not-allowed; }
+        .option-btn:disabled .key { color: var(--dim); }
+        .option-btn .muted { margin-left: auto; font-size: 14px; }
+        .key-hint { margin: 14px 0 0; font-size: 13px; color: var(--dim); }
+
+        #voteOptions { margin-top: 20px; border-top: 1px solid var(--line); }
+        #voteOptions p { margin: 16px 0 0; color: var(--mute); }
+
+        /* ---------- Zafer ---------- */
+        .victory { display: grid; grid-template-columns: auto 1fr; gap: 36px; align-items: center; }
+        .disc-victory { --size: 200px; }
+        .champion-label { margin: 0 0 4px; font-size: 18px; font-weight: 700; color: var(--green); }
+        #winnerNameDisplay {
+            margin: 0 0 22px; font-stretch: var(--wide); font-weight: 900; line-height: 0.95; letter-spacing: -0.02em;
+            font-size: clamp(40px, 7vw, 64px); overflow-wrap: anywhere;
+        }
+        .v-stats { margin: 0; display: grid; gap: 14px; }
+        .v-stats div { border-top: 1px solid var(--line); padding-top: 10px; }
+        .v-stats dt { font-size: 14px; color: var(--mute); }
+        .v-stats dd { margin: 0; font-stretch: var(--wide); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; }
+        .v-stats .fastest-track-info { font-stretch: 100%; font-weight: 600; font-size: 16px; color: var(--orange); }
+        .returning { margin: 22px 0 0; color: var(--mute); font-size: 14px; }
+
+        audio { display: none; }
+
+        /* ---------- Seri (streak) ---------- */
+        body[data-fire="1"] { --tier: var(--fire1); }
+        body[data-fire="2"] { --tier: var(--fire2); }
+        body[data-fire="3"] { --tier: var(--fire3); }
+
+        /* Seride olanın kendi ekranı: plak alev alır ve hızlanır (33 → 45 → 78 devir) */
+        body[data-fire] .disc-game .label { background-color: var(--tier); transition: background-color 0.4s; }
+        body[data-fire] .disc-game::after {
+            content: ""; position: absolute; inset: -46px; border-radius: 50%; z-index: -1; pointer-events: none;
+            background: radial-gradient(closest-side, color-mix(in srgb, var(--tier) 70%, transparent) 60%, transparent 100%);
+            animation: aura 0.9s ease-in-out infinite alternate;
+        }
+        @keyframes aura { from { opacity: 0.55; transform: scale(0.94); } to { opacity: 1; transform: scale(1.06); } }
+        body[data-fire="1"] .disc-game .vinyl { animation-duration: 1.33s; }
+        body[data-fire="2"] .disc-game .vinyl { animation-duration: 1.05s; }
+        body[data-fire="3"] .disc-game .vinyl { animation-duration: 0.77s; }
+        body[data-fire] .game-panel {
+            border-color: color-mix(in srgb, var(--tier) 55%, transparent);
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 70px color-mix(in srgb, var(--tier) 28%, transparent);
+            transition: border-color 0.4s, box-shadow 0.4s;
+        }
+        body[data-fire] #dynamic-bg { filter: blur(28px) brightness(0.44) saturate(1.8); }
+        body[data-fire] #timerDisplay { color: var(--tier); }
+        body[data-fire] .option-btn:hover:not(:disabled), body[data-fire] .option-btn:focus-visible { background: color-mix(in srgb, var(--tier) 14%, transparent); }
+        body[data-fire] .option-btn:hover:not(:disabled) .key, body[data-fire] .option-btn:focus-visible .key { color: var(--tier); }
+
+        .streak-count { margin-left: 6px; font-stretch: var(--wide); font-weight: 800; font-size: 12px; }
+
+        /* Herkese görünen bant: biri seriye girince / seri bozulunca plağın üstünden geçer */
+        .banner-lane {
+            position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--pad)); right: calc(-1 * var(--pad));
+            display: grid; align-items: center; overflow: hidden; pointer-events: none; z-index: 5;
+        }
+        .streak-banner {
+            grid-area: 1 / 1; display: flex; align-items: center; gap: 18px;
+            padding: 18px calc(var(--pad) + 4px);
+            background: linear-gradient(100deg, var(--tier) 0%, color-mix(in srgb, var(--tier) 72%, #191414) 100%);
+            color: #fff; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+            animation: bannerSweep 2.2s var(--ease) forwards;
+        }
+        .streak-banner.tier-1 { --tier: var(--fire1); }
+        .streak-banner.tier-2 { --tier: var(--fire2); }
+        .streak-banner.tier-3 { --tier: var(--fire3); color: var(--ink); }
+        .streak-banner.tier-break { --tier: #2b2323; border-block: 3px solid var(--red); }
+        .streak-banner .b-icon { font-size: 44px; line-height: 1; }
+        .streak-banner .b-title { display: block; font-stretch: var(--wide); font-weight: 900; font-size: 32px; line-height: 1.05; letter-spacing: -0.01em; }
+        .streak-banner .b-sub { display: block; margin-top: 4px; font-size: 15px; font-weight: 600; opacity: 0.92; }
+        @keyframes bannerSweep {
+            0% { transform: translateX(-105%) skewY(-3deg); }
+            16% { transform: translateX(0) skewY(-3deg); }
+            84% { transform: translateX(0) skewY(-3deg); opacity: 1; }
+            100% { transform: translateX(105%) skewY(-3deg); opacity: 0; }
+        }
+        @keyframes bannerFade { 0% { opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+        /* Seri bozulunca plak "cızırt" diye geri seker */
+        .disc.scratch { animation: scratch 0.55s var(--ease); }
+        @keyframes scratch { 0% { transform: rotate(0); } 25% { transform: rotate(-38deg); } 55% { transform: rotate(12deg); } 100% { transform: rotate(0); } }
+
+        /* ---------- Mobil ---------- */
+        @media (max-width: 860px) {
+            .main-wrapper { flex-direction: column; align-items: stretch; padding: 18px 14px 36px; }
+            .sidebar { width: auto !important; margin: 0 !important; max-height: 0; transition: max-height 0.6s var(--ease), opacity 0.4s; }
+            .sidebar.active, body[data-screen="lobbyArea"] .sidebar, body[data-screen="votingArea"] .sidebar { max-height: 600px; margin-bottom: 14px !important; }
+            .sidebar-inner { width: auto; }
+            #playerListContent { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+            .player-row { flex: 0 0 auto; grid-template-columns: 26px auto auto; padding: 8px 12px 8px 0; }
+            .player-row .pname { overflow: visible; }
+            .subtitle { font-size: 18px; }
+            .game-panel { max-width: none !important; --pad: 20px; padding: 24px var(--pad) 28px; border-radius: 18px; }
+            .streak-banner .b-title { font-size: 24px; }
+            .streak-banner .b-icon { font-size: 34px; }
+            .hero { grid-template-columns: 1fr; gap: 28px; min-height: 0; padding-top: 12px; }
+            .disc-hero { --size: 56vw; order: -1; justify-self: end; margin-right: -24vw; }
+            .deck { padding: 30px 0 28px; }
+            .disc-game { --size: 170px; }
+            .victory { grid-template-columns: 1fr; }
+            .disc-victory { --size: 150px; }
+            #displayRoomCode { font-size: 34px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+            .disc.spinning .vinyl { animation-play-state: paused; }
+            .streak-banner { animation-name: bannerFade !important; animation-duration: 2.2s !important; }
+            body[data-fire] .disc-game::after { animation: none !important; }
+        }
     </style>
 </head>
-<body>
+<body data-screen="welcomeScreen" data-host="0">
 
     <div id="dynamic-bg"></div>
 
-    <div class="lang-selector">
-        <button type="button" class="lang-btn active" onclick="setLanguage('tr')" id="btnLangTR">TR</button>
-        <button type="button" class="lang-btn" onclick="setLanguage('en')" id="btnLangEN">EN</button>
-    </div>
+    <header class="topbar">
+        <span class="brand" data-i18n="title_main">TRACK1</span>
+        <div class="lang-selector">
+            <button type="button" class="lang-btn active" onclick="setLanguage('tr')" id="btnLangTR">TR</button>
+            <button type="button" class="lang-btn" onclick="setLanguage('en')" id="btnLangEN">EN</button>
+        </div>
+    </header>
 
     <div id="mainWrapper" class="main-wrapper">
-        <div id="sidebarMenu" class="sidebar">
-            <h3 data-i18n="lbl_ranking">🏆 Sıralama</h3>
-            <div id="playerListContent">
-                <div style="text-align:center; color:#b3b3b3; font-size:14px; margin-top:20px;" data-i18n="lbl_join_first">Önce Odaya Katıl</div>
+        <aside id="sidebarMenu" class="sidebar">
+            <div class="sidebar-inner">
+                <h3 data-i18n="lbl_ranking">Sıralama</h3>
+                <div id="playerListContent">
+                    <div class="empty-list" data-i18n="lbl_join_first">Henüz kimse yok</div>
+                </div>
+                <p id="readyStatusText"></p>
             </div>
-            <p id="readyStatusText" style="text-align:center; font-size: 13px; color: #1ed760; margin-top: 15px;"></p>
-        </div>
+        </aside>
 
-        <div class="game-panel">
-            <h2 style="font-size: 28px;" data-i18n="title_main">TRACK1</h2>
-            <div id="infoBox"></div>
+        <main class="game-panel">
+            <div id="infoBox" role="status" aria-live="polite"></div>
 
             <div id="welcomeScreen" class="section active-section">
-                <p style="color:#b3b3b3; margin-bottom: 30px;" data-i18n="subtitle">Arkadaşlarınla rekabet et. En hızlı olan kazanır!</p>
-                <div style="display:flex; justify-content: center; gap: 20px;">
-                    <button class="btn" style="padding: 15px 30px;" onclick="showScreen('createScreen')" data-i18n="btn_create_room">Oda Kur</button>
-                    <button class="btn btn-outline" style="padding: 15px 30px;" onclick="showScreen('joinScreen')" data-i18n="btn_join_room">Odaya Katıl</button>
+                <div class="hero">
+                    <div>
+                        <div class="hero-mark">
+                            <h1 class="wordmark">TRACK1</h1>
+                            <div class="playhead" aria-hidden="true"><span></span></div>
+                        </div>
+                        <p class="subtitle" data-i18n="subtitle">Arkadaşlarınla rekabet et. En hızlı olan kazanır!</p>
+                        <div class="hero-actions">
+                            <button type="button" class="btn" onclick="showScreen('createScreen')" data-i18n="btn_create_room">Oda kur</button>
+                            <button type="button" class="btn btn-ghost" onclick="showScreen('joinScreen')" data-i18n="btn_join_room">Odaya katıl</button>
+                        </div>
+                    </div>
+                    <div class="disc disc-hero" aria-hidden="true">
+                        <div class="vinyl"><div class="label"><span>1</span></div></div>
+                    </div>
                 </div>
             </div>
 
             <div id="createScreen" class="section">
-                <h3 data-i18n="create_title">Oda Kur</h3>
-                <input type="text" id="createNameInput" maxlength="20" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu Adınız..." style="width: 70%;"><br>
-                <button class="btn" onclick="odaKur()" data-i18n="btn_create_lobby">Kur ve Lobiye Geç</button><br>
-                <button class="btn btn-outline" style="margin-top:15px; border-color:#555; color:#b3b3b3;" onclick="showScreen('welcomeScreen')" data-i18n="btn_back">Geri</button>
+                <h2 class="screen-title" data-i18n="create_title">Oda kur</h2>
+                <form onsubmit="event.preventDefault(); odaKur();">
+                    <label class="field">
+                        <span data-i18n="lbl_your_name">Adın</span>
+                        <input type="text" id="createNameInput" maxlength="20" autocomplete="nickname" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu adın">
+                    </label>
+                    <div class="form-actions">
+                        <button type="button" class="btn-back" onclick="showScreen('welcomeScreen')" data-i18n="btn_back">Geri</button>
+                        <button type="submit" class="btn" data-i18n="btn_create_lobby">Odayı kur</button>
+                    </div>
+                </form>
             </div>
 
             <div id="joinScreen" class="section">
-                <h3 data-i18n="join_title">Odaya Katıl</h3>
-                <input type="text" id="joinRoomInput" data-i18n-placeholder="placeholder_roomcode" placeholder="Oda Kodu (örn: A7X9P)" style="width: 70%; text-transform: uppercase;"><br>
-                <input type="text" id="joinNameInput" maxlength="20" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu Adınız..." style="width: 70%;"><br>
-                <button class="btn" onclick="odayaKatil()" data-i18n="btn_connect">Bağlan</button><br>
-                <button class="btn btn-outline" style="margin-top:15px; border-color:#555; color:#b3b3b3;" onclick="showScreen('welcomeScreen')" data-i18n="btn_back">Geri</button>
+                <h2 class="screen-title" data-i18n="join_title">Odaya katıl</h2>
+                <form onsubmit="event.preventDefault(); odayaKatil();">
+                    <label class="field">
+                        <span data-i18n="lbl_room_code">Oda kodu</span>
+                        <input type="text" id="joinRoomInput" maxlength="5" autocomplete="off" data-i18n-placeholder="placeholder_roomcode" placeholder="Örn. A7X9P">
+                    </label>
+                    <label class="field">
+                        <span data-i18n="lbl_your_name">Adın</span>
+                        <input type="text" id="joinNameInput" maxlength="20" autocomplete="nickname" data-i18n-placeholder="placeholder_name" placeholder="Oyuncu adın">
+                    </label>
+                    <div class="form-actions">
+                        <button type="button" class="btn-back" onclick="showScreen('welcomeScreen')" data-i18n="btn_back">Geri</button>
+                        <button type="submit" class="btn" data-i18n="btn_connect">Katıl</button>
+                    </div>
+                </form>
             </div>
 
             <div id="lobbyArea" class="section">
                 <div class="room-code-box">
-                    <span style="font-size: 14px; color:#b3b3b3;" data-i18n="lbl_room_code">Oda Kodu:</span><br>
-                    <span id="displayRoomCode" style="font-size: 28px; font-weight: bold; letter-spacing: 3px; color: #1ed760; display:inline-block; margin-bottom: 10px;">•••••</span><br>
-                    <button class="btn btn-outline" style="padding: 5px 10px; font-size: 12px;" onclick="toggleRoomCode()" data-i18n="btn_show_hide">👁️ Göster/Gizle</button>
-                    <button class="btn btn-outline" style="padding: 5px 10px; font-size: 12px;" onclick="davetLinkiKopyala()" data-i18n="btn_copy_link">📋 Link Kopyala</button>
+                    <div>
+                        <span class="muted" data-i18n="lbl_room_code">Oda kodu</span>
+                        <span id="displayRoomCode">•••••</span>
+                    </div>
+                    <div class="rc-actions">
+                        <button type="button" class="btn btn-ghost btn-small" onclick="toggleRoomCode()" data-i18n="btn_show_hide">Göster / gizle</button>
+                        <button type="button" class="btn btn-ghost btn-small" onclick="davetLinkiKopyala()" data-i18n="btn_copy_link">Davet linkini kopyala</button>
+                    </div>
                 </div>
 
+                <h3 class="sub-title" data-i18n="lbl_what_to_play">Ne çalalım?</h3>
                 <div class="mode-selector">
                     <input type="radio" id="modeArtist" name="gameMode" value="Artist" checked onchange="updateInputStyle()">
                     <label for="modeArtist" class="mode-label" data-i18n="lbl_artist">Sanatçı</label>
                     <input type="radio" id="modeGenre" name="gameMode" value="Genre" onchange="updateInputStyle()">
-                    <label for="modeGenre" class="mode-label" data-i18n="lbl_genre">Müzik Türü</label>
+                    <label for="modeGenre" class="mode-label" data-i18n="lbl_genre">Müzik türü</label>
                     <div class="mode-slider"></div>
                 </div>
-                
-                <input type="text" id="valueInput" maxlength="50" data-i18n-placeholder="placeholder_artist" placeholder="Sanatçı adı (örn: Motive)">
-                <button class="btn btn-outline" style="display:block; margin: 0 auto 15px auto;" onclick="kategoriOner()" data-i18n="btn_suggest">Kategori Öner</button>
-                
-                <button id="hostStartBtn" class="btn" style="background-color: #f57c00; width: 100%; display:none; padding: 15px; font-size: 18px;" onclick="oyunuBaslat()" data-i18n="btn_start_game">🎮 Oyunu Başlat</button>
+                <form class="suggest-row" onsubmit="event.preventDefault(); kategoriOner();">
+                    <input type="text" id="valueInput" maxlength="50" data-i18n-placeholder="placeholder_artist" placeholder="Sanatçı adı (örn. Motive)">
+                    <button type="submit" class="btn btn-ghost" data-i18n="btn_suggest">Öner</button>
+                </form>
+
+                <button type="button" id="hostStartBtn" class="btn" style="display:none;" onclick="oyunuBaslat()" data-i18n="btn_start_game">Oyunu başlat</button>
+                <p class="host-wait" data-i18n="msg_wait_host">Oyunu oda kurucusu başlatacak.</p>
             </div>
 
             <div id="votingArea" class="section">
-                <h3 style="color: #f57c00;" data-i18n="voting_title">Birden fazla kategori önerildi!</h3>
-                <p data-i18n="voting_desc">Oynamak istediğiniz kategoriye oy verin:</p>
+                <h2 class="screen-title" data-i18n="voting_title">Birden fazla kategori önerildi</h2>
+                <p class="muted" data-i18n="voting_desc">Oynamak istediğin kategoriye oy ver:</p>
                 <div id="voteOptions"></div>
             </div>
 
             <div id="gameArea" class="section">
-                <div id="timerDisplay">0:00</div>
-                <p id="gameHeader" style="color: #1ed760; font-weight:bold;"></p>
+                <div class="game-head">
+                    <p id="gameHeader"></p>
+                    <div id="timerDisplay">0:00</div>
+                </div>
+                <div class="deck">
+                    <div class="banner-lane" id="bannerLane" aria-hidden="true"></div>
+                    <div class="disc disc-game" id="gameDisc" aria-hidden="true">
+                        <div class="ring ring-bonus"></div>
+                        <div class="ring ring-progress"></div>
+                        <div class="vinyl"><div class="label"><span>?</span></div></div>
+                    </div>
+                </div>
                 <audio id="muzikCalar"></audio>
-                <div id="seceneklerAlani"></div>
+                <div id="seceneklerAlani" class="tracklist"></div>
+                <p class="key-hint" data-i18n="hint_keys">Klavyeden 1–4 ile de cevap verebilirsin.</p>
             </div>
 
             <div id="victoryArea" class="section">
-                <h1 style="color: #1ed760; font-size: 40px; margin-bottom: 0;" data-i18n="lbl_champion">🏆 ŞAMPİYON 🏆</h1>
-                <h2 id="winnerNameDisplay" style="font-size: 50px; color: white; margin-top: 10px; text-shadow: 0px 0px 20px #1ed760;">-</h2>
-                <div class="victory-stat"><span data-i18n="lbl_total_time">⏱️ Toplam Oyun Süresi:</span> <strong id="totalTimeDisplay" style="color:white;">0:00</strong></div>
-                <div class="victory-stat" style="border: 1px solid #f57c00;">
-                    <span data-i18n="lbl_fastest_hit" style="color: #f57c00;">⚡ EN HIZLI VURUŞ:</span> <strong id="fastestTimeDisplay" style="color:white;">0.0s</strong><br>
-                    <div id="fastestTrackDisplay" class="fastest-track-info">Şarkı Adı</div>
+                <div class="victory">
+                    <div class="disc disc-victory" id="victoryDisc" aria-hidden="true">
+                        <div class="vinyl"><div class="label" id="victoryLabel"></div></div>
+                    </div>
+                    <div>
+                        <h1 class="champion-label" data-i18n="lbl_champion">Şampiyon</h1>
+                        <h2 id="winnerNameDisplay">-</h2>
+                        <dl class="v-stats">
+                            <div>
+                                <dt data-i18n="lbl_total_time">Toplam süre</dt>
+                                <dd id="totalTimeDisplay">0:00</dd>
+                            </div>
+                            <div>
+                                <dt data-i18n="lbl_fastest_hit">En hızlı vuruş</dt>
+                                <dd id="fastestTimeDisplay">0.0s</dd>
+                                <dd id="fastestTrackDisplay" class="fastest-track-info"></dd>
+                            </div>
+                        </dl>
+                        <p class="returning" data-i18n="lbl_returning">Birazdan lobiye dönülüyor…</p>
+                    </div>
                 </div>
-                <p style="color: #b3b3b3; margin-top: 30px; font-style: italic;" data-i18n="lbl_returning">Oyun lobiye dönüyor...</p>
             </div>
-        </div>
+        </main>
     </div>
 
-    <audio id="victoryPlayer" style="display:none;"></audio>
+    <audio id="victoryPlayer"></audio>
 
     <script>
         const translations = {
             "tr": {
                 "title_main": "TRACK1",
                 "subtitle": "Arkadaşlarınla rekabet et. En hızlı olan kazanır!",
-                "btn_create_room": "Oda Kur",
-                "btn_join_room": "Odaya Katıl",
-                "create_title": "Oda Kur",
-                "placeholder_name": "Oyuncu Adınız...",
-                "btn_create_lobby": "Kur ve Lobiye Geç",
+                "btn_create_room": "Oda kur",
+                "btn_join_room": "Odaya katıl",
+                "create_title": "Oda kur",
+                "lbl_your_name": "Adın",
+                "placeholder_name": "Oyuncu adın",
+                "btn_create_lobby": "Odayı kur",
                 "btn_back": "Geri",
-                "join_title": "Odaya Katıl",
-                "placeholder_roomcode": "Oda Kodu (örn: A7X9P)",
-                "btn_connect": "Bağlan",
-                "lbl_room_code": "Oda Kodu:",
-                "btn_show_hide": "👁️ Göster/Gizle",
-                "btn_copy_link": "📋 Link Kopyala",
+                "join_title": "Odaya katıl",
+                "placeholder_roomcode": "Örn. A7X9P",
+                "btn_connect": "Katıl",
+                "lbl_room_code": "Oda kodu",
+                "btn_show_hide": "Göster / gizle",
+                "btn_copy_link": "Davet linkini kopyala",
+                "lbl_what_to_play": "Ne çalalım?",
                 "lbl_artist": "Sanatçı",
-                "lbl_genre": "Müzik Türü",
-                "placeholder_artist": "Sanatçı adı (örn: Motive)",
-                "placeholder_genre": "Müzik türü (örn: Rap)",
-                "btn_suggest": "Kategori Öner",
-                "btn_start_game": "🎮 Oyunu Başlat",
-                "lbl_ranking": "🏆 Sıralama",
-                "lbl_join_first": "Önce Odaya Katıl",
-                "voting_title": "Birden fazla kategori önerildi!",
-                "voting_desc": "Oynamak istediğiniz kategoriye oy verin:",
-                "lbl_champion": "🏆 ŞAMPİYON 🏆",
-                "lbl_total_time": "⏱️ Toplam Oyun Süresi:",
-                "lbl_fastest_hit": "⚡ EN HIZLI VURUŞ:",
-                "lbl_returning": "Oyun lobiye dönüyor...",
-                "msg_enter_name": "Adınızı yazın!",
-                "msg_enter_name_code": "Adı ve Oda Kodunu girin!",
-                "msg_room_created": "Oda kuruldu!",
-                "msg_room_joined": "Odaya başarıyla katıldın.",
-                "msg_host_left": "Oda kurucusu ayrıldı. Yeni yönetici sensin!",
-                "msg_link_copied": "Davet linki kopyalandı!",
-                "msg_proposals_count": "{0} kategori önerisi yapıldı.",
-                "msg_voting_started": "Oylama başladı!",
-                "msg_vote_received": "Oyunuz alındı, diğerleri bekleniyor...",
+                "lbl_genre": "Müzik türü",
+                "placeholder_artist": "Sanatçı adı (örn. Motive)",
+                "placeholder_genre": "Müzik türü (örn. Rap)",
+                "btn_suggest": "Öner",
+                "btn_start_game": "Oyunu başlat",
+                "msg_wait_host": "Oyunu oda kurucusu başlatacak.",
+                "lbl_ranking": "Sıralama",
+                "lbl_join_first": "Henüz kimse yok",
+                "voting_title": "Birden fazla kategori önerildi",
+                "voting_desc": "Oynamak istediğin kategoriye oy ver:",
+                "hint_keys": "Klavyeden 1–4 ile de cevap verebilirsin.",
+                "lbl_champion": "Şampiyon",
+                "lbl_total_time": "Toplam süre",
+                "lbl_fastest_hit": "En hızlı vuruş",
+                "lbl_returning": "Birazdan lobiye dönülüyor…",
+                "msg_enter_name": "Adını yaz.",
+                "msg_enter_name_code": "Adını ve oda kodunu yaz.",
+                "msg_room_created": "Oda kuruldu. Kodu arkadaşlarınla paylaş.",
+                "msg_room_joined": "Odaya katıldın.",
+                "msg_host_left": "Oda kurucusu ayrıldı. Artık oyunu sen başlatıyorsun.",
+                "msg_link_copied": "Davet linki kopyalandı.",
+                "msg_proposals_count": "{0} kategori önerildi.",
+                "msg_voting_started": "Oylama başladı.",
+                "msg_vote_received": "Oyun alındı, diğerleri bekleniyor…",
                 "msg_winner_cat": "Kazanan kategori: {0}",
-                "msg_fast_answer": "Hızlı cevap ver, 2.5 saniyeden önce bilirsen x2 Puan!",
-                "msg_all_wrong": "Herkes yanlış bildi! Seçenekler tekrar açıldı.",
-                "msg_game_over": "Oyun bitti! Şampiyon kutlanıyor...",
-                "prompt_room_code": "Oda kodunu girin:",
+                "msg_fast_answer": "2,5 saniye içinde bilirsen 2 kat puan.",
+                "msg_all_wrong": "Herkes yanlış bildi. Şıklar yeniden açıldı.",
+                "msg_game_over": "Oyun bitti.",
+                "prompt_room_code": "Oda kodunu gir:",
                 "lbl_category": "Kategori: {0}",
-                "err_room_not_found": "Oda bulunamadı veya oyun başladı!",
-                "err_suggest_first": "Önce kategori önerin!",
-                "err_wrong_answer": "Yanlış cevap!",
-                "msg_player_joined": "odaya katıldı!",
-                "msg_wrong_guess": "yanlış bildi!",
-                "msg_fast_bonus": "(Hızlı Cevap!)",
-                "err_not_enough_tracks": "⚠️ HATA: '{0}' için depoda {1} şarkı var. (En az {2} şarkı lazım). Lütfen daha geniş bir kategori önerin!",
-                "msg_suggested": "yeni bir kategori önerdi.",
-                "msg_guessed": "doğru bildi!",
-                "msg_no_songs": "Bu kategoride çalınacak şarkı kalmadı (veya müzik servisine ulaşılamadı). Lobiye dönülüyor...",
-                "err_service_unavailable": "Müzik servisine şu an ulaşılamıyor, biraz sonra tekrar deneyin.",
+                "err_room_not_found": "Oda bulunamadı ya da oyun çoktan başladı.",
+                "err_suggest_first": "Önce bir kategori öner.",
+                "err_wrong_answer": "Yanlış cevap. Bu turda başka şık seçemezsin.",
+                "msg_player_joined": "odaya katıldı.",
+                "msg_wrong_guess": "yanlış bildi.",
+                "msg_fast_bonus": "hızlı cevap",
+                "err_not_enough_tracks": "'{0}' için yalnızca {1} şarkı bulundu, en az {2} gerekiyor. Daha geniş bir kategori öner.",
+                "msg_suggested": "bir kategori önerdi.",
+                "msg_guessed": "doğru bildi",
+                "msg_no_songs": "Bu kategoride çalınacak şarkı kalmadı (veya müzik servisine ulaşılamadı). Lobiye dönülüyor…",
+                "err_service_unavailable": "Müzik servisine şu an ulaşılamıyor, biraz sonra tekrar dene.",
                 "lbl_seconds": "saniye",
-                "msg_reconnecting": "Bağlantı koptu, yeniden bağlanılıyor...",
-                "msg_reconnected": "Yeniden bağlanıldı, odaya tekrar katılınıyor...",
-                "msg_connection_lost": "Sunucuyla bağlantı kesildi. Sayfayı yenileyin."
+                "streak_1": "{0} seride!",
+                "streak_2": "{0} alev alev!",
+                "streak_3": "{0} durdurulamıyor!",
+                "streak_self_1": "Seridesin!",
+                "streak_self_2": "Alev alevsin!",
+                "streak_self_3": "Durdurulamıyorsun!",
+                "streak_sub": "{0} doğru üst üste. Her doğruya +1 puan.",
+                "streak_break": "Seri bitti",
+                "streak_break_self": "Serin bitti",
+                "streak_break_sub": "{0} {1} doğruda kaldı.",
+                "streak_break_by": "{0} {1} doğruda kaldı. Durduran: {2}",
+                "msg_reconnecting": "Bağlantı koptu, yeniden bağlanılıyor…",
+                "msg_reconnected": "Yeniden bağlanıldı, odaya tekrar katılınıyor…",
+                "msg_connection_lost": "Sunucuyla bağlantı kesildi. Sayfayı yenile."
             },
             "en": {
                 "title_main": "TRACK1",
                 "subtitle": "Compete with friends. The fastest wins!",
-                "btn_create_room": "Create Room",
-                "btn_join_room": "Join Room",
-                "create_title": "Create Room",
-                "placeholder_name": "Your Player Name...",
-                "btn_create_lobby": "Create & Go to Lobby",
+                "btn_create_room": "Create room",
+                "btn_join_room": "Join room",
+                "create_title": "Create room",
+                "lbl_your_name": "Your name",
+                "placeholder_name": "Player name",
+                "btn_create_lobby": "Create room",
                 "btn_back": "Back",
-                "join_title": "Join Room",
-                "placeholder_roomcode": "Room Code (e.g. A7X9P)",
-                "btn_connect": "Connect",
-                "lbl_room_code": "Room Code:",
-                "btn_show_hide": "👁️ Show/Hide",
-                "btn_copy_link": "📋 Copy Link",
+                "join_title": "Join room",
+                "placeholder_roomcode": "e.g. A7X9P",
+                "btn_connect": "Join",
+                "lbl_room_code": "Room code",
+                "btn_show_hide": "Show / hide",
+                "btn_copy_link": "Copy invite link",
+                "lbl_what_to_play": "What should we play?",
                 "lbl_artist": "Artist",
                 "lbl_genre": "Genre",
                 "placeholder_artist": "Artist name (e.g. The Weeknd)",
                 "placeholder_genre": "Music genre (e.g. Pop)",
-                "btn_suggest": "Suggest Category",
-                "btn_start_game": "🎮 Start Game",
-                "lbl_ranking": "🏆 Leaderboard",
-                "lbl_join_first": "Join a room first",
-                "voting_title": "Multiple categories suggested!",
+                "btn_suggest": "Suggest",
+                "btn_start_game": "Start game",
+                "msg_wait_host": "The host will start the game.",
+                "lbl_ranking": "Leaderboard",
+                "lbl_join_first": "No one here yet",
+                "voting_title": "Multiple categories suggested",
                 "voting_desc": "Vote for the category you want to play:",
-                "lbl_champion": "🏆 CHAMPION 🏆",
-                "lbl_total_time": "⏱️ Total Game Time:",
-                "lbl_fastest_hit": "⚡ FASTEST HIT:",
-                "lbl_returning": "Returning to lobby...",
-                "msg_enter_name": "Please enter your name!",
-                "msg_enter_name_code": "Enter Name and Room Code!",
-                "msg_room_created": "Room created!",
-                "msg_room_joined": "Successfully joined the room.",
-                "msg_host_left": "Host left. You are the new host!",
-                "msg_link_copied": "Invite link copied!",
-                "msg_proposals_count": "{0} category suggestions made.",
-                "msg_voting_started": "Voting started!",
-                "msg_vote_received": "Vote received, waiting for others...",
+                "hint_keys": "You can also answer with keys 1–4.",
+                "lbl_champion": "Champion",
+                "lbl_total_time": "Total time",
+                "lbl_fastest_hit": "Fastest hit",
+                "lbl_returning": "Returning to the lobby shortly…",
+                "msg_enter_name": "Enter your name.",
+                "msg_enter_name_code": "Enter your name and the room code.",
+                "msg_room_created": "Room created. Share the code with your friends.",
+                "msg_room_joined": "You joined the room.",
+                "msg_host_left": "The host left. You start the game now.",
+                "msg_link_copied": "Invite link copied.",
+                "msg_proposals_count": "{0} categories suggested.",
+                "msg_voting_started": "Voting started.",
+                "msg_vote_received": "Vote received, waiting for others…",
                 "msg_winner_cat": "Winning category: {0}",
-                "msg_fast_answer": "Answer fast, x2 Points if under 2.5 seconds!",
-                "msg_all_wrong": "Everyone guessed wrong! Options unlocked.",
-                "msg_game_over": "Game over! Celebrating the champion...",
+                "msg_fast_answer": "Answer within 2.5 seconds for double points.",
+                "msg_all_wrong": "Everyone guessed wrong. Options are open again.",
+                "msg_game_over": "Game over.",
                 "prompt_room_code": "Enter room code:",
                 "lbl_category": "Category: {0}",
-                "err_room_not_found": "Room not found or game already started!",
-                "err_suggest_first": "Suggest a category first!",
-                "err_wrong_answer": "Wrong answer!",
-                "msg_player_joined": "joined the room!",
-                "msg_wrong_guess": "guessed wrong!",
-                "msg_fast_bonus": "(Fast Bonus!)",
-                "err_not_enough_tracks": "⚠️ ERROR: Found {1} songs for '{0}'. (Need at least {2}). Please suggest a broader category!",
-                "msg_suggested": "suggested a new category.",
-                "msg_guessed": "guessed correctly!",
-                "msg_no_songs": "No more songs left in this category (or the music service is unreachable). Returning to lobby...",
-                "err_service_unavailable": "The music service is unreachable right now, please try again shortly.",
+                "err_room_not_found": "Room not found, or the game has already started.",
+                "err_suggest_first": "Suggest a category first.",
+                "err_wrong_answer": "Wrong answer. You can't pick again this round.",
+                "msg_player_joined": "joined the room.",
+                "msg_wrong_guess": "guessed wrong.",
+                "msg_fast_bonus": "fast answer",
+                "err_not_enough_tracks": "Only {1} songs found for '{0}', at least {2} needed. Try a broader category.",
+                "msg_suggested": "suggested a category.",
+                "msg_guessed": "got it",
+                "msg_no_songs": "No more songs left in this category (or the music service is unreachable). Returning to lobby…",
+                "err_service_unavailable": "The music service is unreachable right now, try again shortly.",
                 "lbl_seconds": "seconds",
-                "msg_reconnecting": "Connection lost, reconnecting...",
-                "msg_reconnected": "Reconnected, rejoining the room...",
-                "msg_connection_lost": "Disconnected from the server. Please refresh the page."
+                "streak_1": "{0} is on a streak!",
+                "streak_2": "{0} is on fire!",
+                "streak_3": "{0} is unstoppable!",
+                "streak_self_1": "You're on a streak!",
+                "streak_self_2": "You're on fire!",
+                "streak_self_3": "You're unstoppable!",
+                "streak_sub": "{0} in a row. +1 point for every correct answer.",
+                "streak_break": "Streak over",
+                "streak_break_self": "Your streak is over",
+                "streak_break_sub": "{0} stopped at {1}.",
+                "streak_break_by": "{0} stopped at {1}. Ended by {2}.",
+                "msg_reconnecting": "Connection lost, reconnecting…",
+                "msg_reconnected": "Reconnected, rejoining the room…",
+                "msg_connection_lost": "Disconnected from the server. Refresh the page."
             }
         };
 
@@ -306,7 +719,8 @@
 
         function setLanguage(lang) {
             currentLanguage = lang;
-            
+            document.documentElement.lang = lang;
+
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
                 if (translations[lang][key]) el.innerHTML = translations[lang][key];
@@ -324,12 +738,16 @@
             updateInputStyle();
         }
 
-        const connection = new signalR.HubConnectionBuilder().withUrl("/gamehub").withAutomaticReconnect().build();        
+        const connection = new signalR.HubConnectionBuilder().withUrl("/gamehub").withAutomaticReconnect().build();
         const infoBox = document.getElementById("infoBox");
         const dynamicBg = document.getElementById("dynamic-bg");
         const sidebarMenu = document.getElementById("sidebarMenu");
         const mainWrapper = document.getElementById("mainWrapper");
-        
+        const gameDisc = document.getElementById("gameDisc");
+        const victoryDisc = document.getElementById("victoryDisc");
+        const muzikCalar = document.getElementById("muzikCalar");
+        const victoryPlayer = document.getElementById("victoryPlayer");
+
         let currentRoomCode = "";
         let myPlayerName = "";
         let isCodeVisible = false;
@@ -351,14 +769,43 @@
         function showScreen(screenId) {
             document.querySelectorAll('.section').forEach(el => el.classList.remove('active-section'));
             document.getElementById(screenId).classList.add('active-section');
+            document.body.dataset.screen = screenId;
         }
 
-        function showInfo(msg, isHighlight = false) {
+        // tone: "good" doğru cevap gibi olumlu durumlar için yeşil şerit
+        function showInfo(msg, isHighlight = false, tone = "") {
             infoBox.innerText = msg;
             infoBox.style.display = "block";
-            if(isHighlight) infoBox.classList.add("highlight");
-            else infoBox.classList.remove("highlight");
+            infoBox.classList.toggle("highlight", isHighlight);
+            infoBox.classList.toggle("good", !isHighlight && tone === "good");
         }
+
+        function setHost(isHost) {
+            document.getElementById("hostStartBtn").style.display = isHost ? "block" : "none";
+            document.body.dataset.host = isHost ? "1" : "0";
+        }
+
+        // Plak: müzik çalarken döner, yeşil halka şarkının ilerlemesini gösterir
+        function bindDisc(audio, disc) {
+            audio.addEventListener("playing", () => disc.classList.add("spinning"));
+            audio.addEventListener("pause", () => disc.classList.remove("spinning"));
+            audio.addEventListener("ended", () => disc.classList.remove("spinning"));
+            audio.addEventListener("timeupdate", () => {
+                disc.style.setProperty("--p", audio.duration ? audio.currentTime / audio.duration : 0);
+            });
+        }
+        bindDisc(muzikCalar, gameDisc);
+        bindDisc(victoryPlayer, victoryDisc);
+
+        // 1–4 tuşlarıyla cevap verme
+        document.addEventListener("keydown", (e) => {
+            if (document.body.dataset.screen !== "gameArea" || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.target instanceof HTMLInputElement) return;
+            const n = parseInt(e.key, 10);
+            if (!(n >= 1 && n <= 4)) return;
+            const btn = document.querySelectorAll("#seceneklerAlani .option-btn")[n - 1];
+            if (btn && !btn.disabled) { btn.focus(); btn.click(); }
+        });
 
         function toggleRoomCode() {
             isCodeVisible = !isCodeVisible;
@@ -368,15 +815,15 @@
         function davetLinkiKopyala() {
             const link = window.location.origin + window.location.pathname + "?room=" + currentRoomCode;
             navigator.clipboard.writeText(link);
-            showInfo(translations[currentLanguage]["msg_link_copied"], true);
+            showInfo(translations[currentLanguage]["msg_link_copied"], false, "good");
         }
 
         function updateInputStyle() {
             const modeElement = document.querySelector('input[name="gameMode"]:checked');
             if(modeElement) {
                 const mode = modeElement.value;
-                document.getElementById("valueInput").placeholder = mode === "Artist" 
-                    ? translations[currentLanguage]["placeholder_artist"] 
+                document.getElementById("valueInput").placeholder = mode === "Artist"
+                    ? translations[currentLanguage]["placeholder_artist"]
                     : translations[currentLanguage]["placeholder_genre"];
             }
         }
@@ -394,19 +841,116 @@
             connection.invoke("JoinRoom", roomCode, name).catch(console.error);
         }
 
+        // ---------- Seri (streak) ----------
+        // Sunucu her skor güncellemesinde oyuncuların seri sayısını gönderiyor; öncekiyle karşılaştırıp
+        // seriye girme / kademe atlama / seri bozulma anlarını yakalıyoruz.
+        let prevStreaks = {};
+        const bannerQueue = [];
+        let bannerBusy = false;
+        const fireTier = (s) => s >= 5 ? 3 : s === 4 ? 2 : s === 3 ? 1 : 0;
+        const tierIcons = ["", "🔥", "🌋", "☄️"];
+
+        // {0}, {1}... yer tutucularını tek geçişte doldurur (isim içinde "{1}" olsa bile bozulmaz)
+        function fmt(key, ...args) {
+            return translations[currentLanguage][key].replace(/\{(\d)\}/g, (_, i) => args[i] ?? "");
+        }
+
+        function setSelfFire(tier) {
+            if (tier > 0) document.body.dataset.fire = tier;
+            else delete document.body.dataset.fire;
+        }
+
+        function queueBanner(b) {
+            bannerQueue.push(b);
+            if (!bannerBusy) nextBanner();
+        }
+
+        function nextBanner() {
+            const b = bannerQueue.shift();
+            if (!b) { bannerBusy = false; return; }
+            bannerBusy = true;
+            const el = document.createElement("div");
+            el.className = `streak-banner tier-${b.tier}`;
+            const icon = document.createElement("span");
+            icon.className = "b-icon";
+            icon.textContent = b.icon;
+            const text = document.createElement("span");
+            const title = document.createElement("span");
+            title.className = "b-title";
+            title.textContent = b.title;
+            const sub = document.createElement("span");
+            sub.className = "b-sub";
+            sub.textContent = b.sub;
+            text.append(title, sub);
+            el.append(icon, text);
+            document.getElementById("bannerLane").appendChild(el);
+
+            let done = false;
+            const finish = () => { if (done) return; done = true; el.remove(); nextBanner(); };
+            el.addEventListener("animationend", finish, { once: true });
+            setTimeout(finish, 3000); // sekme arka plandaysa animasyon bitişi gecikebilir
+        }
+
+        function clearBanners() {
+            bannerQueue.length = 0;
+            bannerBusy = false;
+            document.getElementById("bannerLane").innerHTML = "";
+        }
+
+        function scratchDisc() {
+            gameDisc.classList.remove("scratch");
+            void gameDisc.offsetWidth;
+            gameDisc.classList.add("scratch");
+        }
+
+        function updateStreaks(players, actionPlayerName, isCorrect) {
+            const inGame = document.body.dataset.screen === "gameArea";
+            const me = players.find(p => p.name === myPlayerName);
+            setSelfFire(inGame && me ? fireTier(me.streak) : 0);
+
+            if (inGame) {
+                players.forEach(p => {
+                    const before = prevStreaks[p.name] ?? 0;
+                    const tierBefore = fireTier(before), tierNow = fireTier(p.streak);
+                    const isMe = p.name === myPlayerName;
+
+                    if (tierNow > tierBefore) {
+                        queueBanner({
+                            tier: tierNow, icon: tierIcons[tierNow],
+                            title: fmt(isMe ? `streak_self_${tierNow}` : `streak_${tierNow}`, p.name),
+                            sub: fmt("streak_sub", p.streak)
+                        });
+                    } else if (tierBefore > 0 && tierNow === 0) {
+                        const by = isCorrect && actionPlayerName && actionPlayerName !== p.name ? actionPlayerName : "";
+                        queueBanner({
+                            tier: "break", icon: "💥",
+                            title: fmt(isMe ? "streak_break_self" : "streak_break"),
+                            sub: by ? fmt("streak_break_by", p.name, before, by) : fmt("streak_break_sub", p.name, before)
+                        });
+                        scratchDisc();
+                    }
+                });
+            }
+            prevStreaks = Object.fromEntries(players.map(p => [p.name, p.streak]));
+        }
+
         // Oyun ekranındaki sayaç, müzik ve yan paneli sıfırlar (lobiye dönüş / yeniden bağlanma)
         function resetGameUi() {
             clearTimeout(pendingResetTimeout);
             pendingResetTimeout = null;
             clearInterval(timerInterval);
             timerInterval = null;
-            document.getElementById("muzikCalar").pause();
-            document.getElementById("victoryPlayer").pause();
+            muzikCalar.pause();
+            victoryPlayer.pause();
             document.getElementById("timerDisplay").innerText = "0:00";
             dynamicBg.style.backgroundImage = "none";
             document.getElementById("readyStatusText").innerText = "";
             sidebarMenu.classList.remove("active");
             mainWrapper.classList.remove("game-active");
+            gameDisc.classList.remove("bonus-live");
+            gameDisc.style.setProperty("--p", 0);
+            setSelfFire(0);
+            clearBanners();
             isVictoryScreenActive = false;
         }
 
@@ -417,12 +961,12 @@
             document.getElementById("displayRoomCode").innerText = "•••••";
             showScreen("lobbyArea");
 
-            document.getElementById("hostStartBtn").style.display = isHost ? "block" : "none";
-            showInfo(translations[currentLanguage][isHost ? "msg_room_created" : "msg_room_joined"]);
+            setHost(isHost);
+            showInfo(translations[currentLanguage][isHost ? "msg_room_created" : "msg_room_joined"], false, "good");
         });
 
         connection.on("YouAreNowHost", () => {
-            document.getElementById("hostStartBtn").style.display = "block";
+            setHost(true);
             showInfo(translations[currentLanguage]["msg_host_left"], true);
         });
 
@@ -443,33 +987,44 @@
         connection.on("LeaderboardUpdated", (players, actionPlayerName, isCorrect) => {
             const listContent = document.getElementById("playerListContent");
             listContent.innerHTML = "";
-            players.forEach(p => {
+            players.forEach((p, index) => {
                 const row = document.createElement("div");
                 row.className = "player-row";
                 if(p.name === actionPlayerName) row.classList.add(isCorrect ? "flash-green" : "flash-red");
-                
+
                 let fireIcon = "";
                 if(p.streak >= 5) {
                     row.classList.add("fire-3");
-                    fireIcon = `<span class="icon-3" style="display:inline-block">☄️</span>`;
+                    fireIcon = `<span class="icon-3">☄️</span>`;
                 } else if(p.streak === 4) {
                     row.classList.add("fire-2");
-                    fireIcon = `<span class="icon-2" style="display:inline-block">🌋</span>`;
+                    fireIcon = `<span class="icon-2">🌋</span>`;
                 } else if(p.streak === 3) {
                     row.classList.add("fire-1");
-                    fireIcon = `<span class="icon-1" style="display:inline-block">🔥</span>`;
+                    fireIcon = `<span class="icon-1">🔥</span>`;
                 }
 
+                const posDiv = document.createElement("span");
+                posDiv.className = "pos";
+                posDiv.textContent = index + 1;
                 // Oyuncu adı kullanıcı girdisi: HTML olarak değil düz metin olarak eklenir (XSS)
-                const nameDiv = document.createElement("div");
+                const nameDiv = document.createElement("span");
+                nameDiv.className = "pname";
                 nameDiv.innerHTML = fireIcon;
                 nameDiv.appendChild(document.createTextNode(p.name));
-                const scoreDiv = document.createElement("div");
+                if (p.streak >= 3) {
+                    const count = document.createElement("span");
+                    count.className = "streak-count";
+                    count.textContent = `×${p.streak}`;
+                    nameDiv.appendChild(count);
+                }
+                const scoreDiv = document.createElement("span");
                 scoreDiv.className = "score";
                 scoreDiv.textContent = p.score;
-                row.append(nameDiv, scoreDiv);
+                row.append(posDiv, nameDiv, scoreDiv);
                 listContent.appendChild(row);
             });
+            updateStreaks(players, actionPlayerName, isCorrect);
         });
 
         connection.on("StartVoting", (options) => {
@@ -479,8 +1034,14 @@
             voteDiv.innerHTML = "";
             options.forEach(opt => {
                 const b = document.createElement("button");
+                b.type = "button";
                 b.className = "option-btn";
-                b.innerText = `${opt.mode === "Artist" ? translations[currentLanguage]["lbl_artist"] : translations[currentLanguage]["lbl_genre"]}: ${opt.value}`;
+                const kind = document.createElement("span");
+                kind.className = "muted";
+                kind.textContent = opt.mode === "Artist" ? translations[currentLanguage]["lbl_artist"] : translations[currentLanguage]["lbl_genre"];
+                const value = document.createElement("span");
+                value.textContent = opt.value;
+                b.append(value, kind);
                 b.onclick = () => {
                     connection.invoke("SubmitVote", opt.value).catch(console.error);
                     voteDiv.innerHTML = `<p>${translations[currentLanguage]["msg_vote_received"]}</p>`;
@@ -490,7 +1051,7 @@
         });
 
         connection.on("VotingFinished", (winner) => {
-            showInfo(translations[currentLanguage]["msg_winner_cat"].replace("{0}", winner), true);
+            showInfo(translations[currentLanguage]["msg_winner_cat"].replace("{0}", winner), false, "good");
         });
 
         connection.on("GameStarting", (mode, value) => {
@@ -498,13 +1059,16 @@
             clearTimeout(pendingResetTimeout);
             pendingResetTimeout = null;
             isVictoryScreenActive = false;
-            document.getElementById("victoryPlayer").pause();
+            victoryPlayer.pause();
+            prevStreaks = {};
+            setSelfFire(0);
+            clearBanners();
             sidebarMenu.classList.add("active");
             mainWrapper.classList.add("game-active");
-            document.getElementById("readyStatusText").innerText = ""; 
+            document.getElementById("readyStatusText").innerText = "";
             showScreen("gameArea");
             document.getElementById("gameHeader").innerText = translations[currentLanguage]["lbl_category"].replace("{0}", value);
-            
+
             secondsElapsed = 0;
             clearInterval(timerInterval);
             document.getElementById("timerDisplay").innerText = "0:00";
@@ -518,16 +1082,28 @@
 
         connection.on("NewQuestionReceived", (question) => {
             showInfo(translations[currentLanguage]["msg_fast_answer"]);
-            document.getElementById("muzikCalar").src = question.audioUrl;
-            document.getElementById("muzikCalar").play().catch(console.error);
+            muzikCalar.src = question.audioUrl;
+            muzikCalar.play().catch(console.error);
             if (question.coverUrl) dynamicBg.style.backgroundImage = `url('${question.coverUrl}')`;
+
+            // Turuncu halka: 2,5 sn'lik hız bonusu penceresini baştan başlat
+            gameDisc.style.setProperty("--p", 0);
+            gameDisc.classList.remove("bonus-live");
+            void gameDisc.offsetWidth;
+            gameDisc.classList.add("bonus-live");
 
             const seceneklerAlani = document.getElementById("seceneklerAlani");
             seceneklerAlani.innerHTML = "";
-            question.options.forEach(opt => {
+            question.options.forEach((opt, index) => {
                 const btn = document.createElement("button");
+                btn.type = "button";
                 btn.className = "option-btn";
-                btn.innerText = opt;
+                const key = document.createElement("span");
+                key.className = "key";
+                key.textContent = index + 1;
+                const title = document.createElement("span");
+                title.textContent = opt;
+                btn.append(key, title);
                 // Soru kimliği de gönderilir; sunucu eski soruya ait geç tıklamaları yok sayar
                 btn.onclick = () => connection.invoke("SubmitAnswer", question.questionId, opt).catch(console.error);
                 seceneklerAlani.appendChild(btn);
@@ -542,23 +1118,26 @@
         connection.on("GameFinished", (winner, totalTime, fastestTrackName, fastestTrackUrl, fastestTimeMs, fastestCoverUrl) => {
             isVictoryScreenActive = true;
             clearInterval(timerInterval);
-            document.getElementById("muzikCalar").pause();
-            
+            setSelfFire(0);
+            clearBanners();
+            muzikCalar.pause();
+
             sidebarMenu.classList.remove("active");
             mainWrapper.classList.remove("game-active");
-            
+
             document.getElementById("winnerNameDisplay").innerText = winner;
             document.getElementById("totalTimeDisplay").innerText = totalTime;
             document.getElementById("fastestTimeDisplay").innerText = (fastestTimeMs / 1000).toFixed(2) + " " + translations[currentLanguage]["lbl_seconds"];
             document.getElementById("fastestTrackDisplay").innerText = fastestTrackName;
-            
+
+            // Zafer plağının etiketi: en hızlı bilinen şarkının kapağı (artık cevap belli, gizlemeye gerek yok)
+            document.getElementById("victoryLabel").style.backgroundImage = fastestCoverUrl ? `url('${fastestCoverUrl}')` : "none";
             if (fastestCoverUrl) dynamicBg.style.backgroundImage = `url('${fastestCoverUrl}')`;
 
             showScreen("victoryArea");
-            showInfo(translations[currentLanguage]["msg_game_over"], true);
+            showInfo(translations[currentLanguage]["msg_game_over"], false, "good");
 
             if (fastestTrackUrl) {
-                const victoryPlayer = document.getElementById("victoryPlayer");
                 victoryPlayer.src = fastestTrackUrl;
                 victoryPlayer.volume = 1;
                 victoryPlayer.play().catch(console.error);
@@ -567,12 +1146,12 @@
                         if (victoryPlayer.volume > 0.1) { victoryPlayer.volume -= 0.1; }
                         else { clearInterval(fadeAudio); victoryPlayer.pause(); victoryPlayer.volume = 1; }
                     }, 200);
-                }, 9000); 
+                }, 9000);
             }
         });
 
         connection.on("ResetToLobby", () => {
-            document.getElementById("muzikCalar").pause();
+            muzikCalar.pause();
             // Oyun "şarkı kalmadı" ile bittiyse de sayaç dursun
             clearInterval(timerInterval);
 
@@ -587,21 +1166,21 @@
         });
 
         connection.on("PlayerJoinedEvent", (playerName) => {
-            showInfo(`👋 ${playerName} ${translations[currentLanguage]["msg_player_joined"]}`);
+            showInfo(`${playerName} ${translations[currentLanguage]["msg_player_joined"]}`);
         });
 
         connection.on("CategorySuggestedEvent", (playerName) => {
-            showInfo(`🎵 ${playerName} ${translations[currentLanguage]["msg_suggested"]}`);
+            showInfo(`${playerName} ${translations[currentLanguage]["msg_suggested"]}`);
         });
 
         connection.on("PlayerGuessedEvent", (playerName, isFast, points) => {
-            const fastMsg = isFast ? translations[currentLanguage]["msg_fast_bonus"] : "";
+            const fastMsg = isFast ? ` (${translations[currentLanguage]["msg_fast_bonus"]})` : "";
             const guessedMsg = translations[currentLanguage]["msg_guessed"];
-            showInfo(`✅ ${playerName} ${guessedMsg} ${fastMsg} (+${points})`, false);
+            showInfo(`${playerName} ${guessedMsg}: +${points}${fastMsg}`, false, "good");
         });
 
         connection.on("PlayerGuessedWrongEvent", (playerName) => {
-            showInfo(`❌ ${playerName} ${translations[currentLanguage]["msg_wrong_guess"]}`, true);
+            showInfo(`${playerName} ${translations[currentLanguage]["msg_wrong_guess"]}`, true);
         });
 
         connection.on("ErrorNotEnoughTracks", (value, trackCount, requiredTracks) => {
