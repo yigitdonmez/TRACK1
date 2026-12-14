@@ -21,11 +21,21 @@ Oyuncular benzersiz bir kodla canlı lobiye katılır, ortaklaşa bir müzik kat
 
 ---
 
-## 🎥 Demo / Gameplay
+## 📸 Screenshots / Ekran Görüntüleri
 
+![Welcome screen / Karşılama ekranı](docs/screenshots/welcome.jpg)
 
-https://github.com/user-attachments/assets/c70939e7-3e0d-4ba0-91ff-96635397f61a
+| Lobby / Lobi | In game / Oyun |
+|---|---|
+| ![Lobby with room code and category suggestion](docs/screenshots/lobby.jpg) | ![Game screen with spinning record, progress rings and tracklist options](docs/screenshots/game.jpg) |
+| **On a streak / Seride** | **Streak broken / Seri bozuldu** |
+| ![Streak banner and the record on fire](docs/screenshots/streak.jpg) | ![Streak broken banner](docs/screenshots/break.jpg) |
+| **Champion / Şampiyon** | **Mobile / Mobil** |
+| ![Victory screen with the fastest track's cover on the record](docs/screenshots/victory.jpg) | <img src="docs/screenshots/mobile-game.jpg" alt="Mobile game screen" width="300"> |
 
+* **The record / Plak:** spins while the song plays. The green ring shows the song's progress, the orange ring drains over the 2.5s window for double points. / Şarkı çalarken döner. Yeşil halka şarkının ilerlemesini, turuncu halka 2 kat puan için kalan 2,5 saniyeyi gösterir.
+* **Streaks / Seriler:** 3, 4 and 5+ correct answers in a row set the record on fire and speed it up; everyone sees a banner, and breaking a streak scratches the record. / Üst üste 3, 4 ve 5+ doğru cevap plağı alev aldırır ve hızlandırır; herkes bir bant görür, seri bozulunca plak cızırt diye geri seker.
+* **Keyboard / Klavye:** answer with keys 1–4. / 1–4 tuşlarıyla cevap verilebilir.
 
 ---
 
@@ -38,8 +48,8 @@ The server acts strictly as an **event dispatcher**. It does not push translated
 * **Benefit:** This allows the UI to handle localization (`i18n`) independently, significantly reducing server-side complexity and payload size.
 
 #### 2. Solving Asynchronous Race Conditions
-A critical issue was identified where "Unlock Board" signals arrived before "Lock Input" due to network jitter. 
-* **The Fix:** Implemented a **1.5s dramatic delay** (`Task.Delay`) in the C# backend. This ensures the "Wrong Answer" state is correctly perceived by the user before the UI resets, preventing state desync.
+In a game where the fastest click wins, answers from different players arrive at the same moment. Without coordination two players could both score on the same question, a question could be skipped, or a late click on the previous question could lock a player out of the next one.
+* **The Fix:** Every room has its own lock (`SemaphoreSlim`), so all state changes in a room are processed one at a time, and every question carries an id, so clicks meant for an earlier question are ignored. The correct answer is never sent to clients.
 
 #### 3. Ghost Connection Management
 Unexpected disconnections (closing tabs/network drops) can lead to stale game states.
@@ -47,7 +57,7 @@ Unexpected disconnections (closing tabs/network drops) can lead to stale game st
 
 ### 🛠️ Tech Stack
 * **Backend:** C#, ASP.NET Core 10.0, SignalR.
-* **Frontend:** HTML5, Modern CSS (Neon Arcade Theme), Vanilla JavaScript.
+* **Frontend:** HTML5, Modern CSS (vinyl record & race-tower design, Archivo typeface), Vanilla JavaScript.
 * **Data Source:** iTunes Search API (Audio previews & Covers).
 
 ---
@@ -61,8 +71,8 @@ Sunucu tamamen bir **olay dağıtıcısı** olarak çalışır. Sunucu üzerinde
 * **Avantaj:** Bu mimari, frontend'in dil çevirilerini (`i18n`) ve görselleştirmeyi bağımsız yönetmesini sağlar, sunucu yükünü minimize eder.
 
 #### 2. Asenkron Yarış Durumu (Race Condition) Çözümü
-Ağ dalgalanmaları nedeniyle "Girişleri Aç" sinyalinin "Girişleri Kapat" sinyalinden önce ulaştığı ve oyunun kilitlendiği durumlar için özel bir çözüm geliştirilmiştir.
-* **Çözüm:** Backend tarafında **1.5 saniyelik gecikme** (`Task.Delay`) uygulanarak paketlerin doğru sırayla işlenmesi ve tutarlı bir kullanıcı deneyimi (UX) sağlanmıştır.
+En hızlı tıklayanın kazandığı bir oyunda farklı oyunculardan gelen cevaplar aynı anda sunucuya ulaşır. Koordinasyon olmadan iki oyuncu aynı sorudan puan alabilir, bir soru atlanabilir ya da önceki soruya ait geç bir tıklama oyuncuyu sonraki soruda kilitleyebilir.
+* **Çözüm:** Her odanın kendi kilidi (`SemaphoreSlim`) vardır; odadaki tüm durum değişiklikleri sırayla işlenir. Her soru bir kimlik taşır, önceki soruya ait tıklamalar yok sayılır. Doğru cevap istemciye hiç gönderilmez.
 
 #### 3. Hayalet Bağlantı (Ghost Connection) Yönetimi
 Aniden kopan bağlantıların oyunu dondurmasını engellemek için `OnDisconnectedAsync` metodunda atomik temizlik işlemleri yapılır ve "Host" yetkisi kalan oyunculara anında devredilir.
